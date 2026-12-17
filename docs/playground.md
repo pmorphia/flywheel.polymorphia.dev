@@ -1,6 +1,6 @@
 # The playground
 
-The Flywheel compiler is C++ on top of LLVM and produces native executables, so it can't run inside a web page. This site runs Flywheel with **[flywheel.js](https://github.com/pmorphia/flywheel.js)** instead. It is the JavaScript flavor of Flywheel that follows the compiler's semantics and output formatting, and its output was checked against `flywheel run` on the repository's examples and the code in these docs. flywheel.js also runs in Node (`npx flywheel-js run main.fw`) if you want it outside the browser.
+The Flywheel compiler is C++ on top of LLVM and produces native executables, so it can't run inside a web page. This site runs Flywheel with **[flywheel js](https://github.com/pmorphia/flywheel-js)** instead. It is the JavaScript flavor of Flywheel that follows the compiler's semantics and output formatting, and its output was checked against `flywheel run` on the repository's examples and the code in these docs. flywheel js also runs in Node (`npx flywheel-js run main.fw`) if you want it outside the browser.
 
 ## What works
 
@@ -18,8 +18,8 @@ The Flywheel compiler is C++ on top of LLVM and produces native executables, so 
 ## What doesn't
 
 - The type checker. Programs the compiler would reject (for example mixing `int` and `double` without a cast) may still run here, so check real projects with `flywheel check`.
-- Modules that need the operating system: `fs`, `io`, `os` (except `exit`), `net`, `thread`, `sqlite`, `compress`, `crypto`, and the HTTP client in `web`. Importing one is an error that says so. `import c`, `import++`, `import rust` and `import zig` raise a catchable `NativeError`, and importing files or URLs is not available. `json.load`, `json.dump` and `flywheel.run` only work when flywheel.js runs under Node.
+- Modules that need the operating system: `fs`, `io`, `os` (except `exit`), `net`, `thread`, `sqlite`, `compress`, `crypto`, and the HTTP client in `web`. Importing one is an error that says so. `import c`, `import++`, `import rust` and `import zig` raise a catchable `NativeError`, and importing files or URLs is not available. `json.load`, `json.dump` and `flywheel.run` only work when flywheel js runs under Node.
 - Performance: the interpreter is far slower than native code, and programs that run longer than six seconds are stopped.
 - Integers are exact 64-bit values with overflow checks, as in the compiler; native-only details such as stack depth differ.
 
-To get the real thing, use the **Install** button, which opens a menu comparing the native compiler with flywheel.js, or run `install` in pmsh.
+To get the real thing, use the **Install** button, which opens a menu comparing the native compiler with flywheel js, or run `install` in pmsh.

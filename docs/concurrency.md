@@ -68,7 +68,7 @@ end
 print task.join(), other.join()  # 42 block
 ```
 
-`spawn f(x)` is `thread.spawn(function() => f(x))`. A bare name or member is a call with no arguments (`spawn main_loop`, `spawn server.run`), parentheses are optional as in statements, and `spawn function() ... end` runs a block. Flywheel Lite and flywheel.js have no threads: there `spawn` runs the call at once, and `join()` returns its result or rethrows its error.
+`spawn f(x)` is `thread.spawn(function() => f(x))`. A bare name or member is a call with no arguments (`spawn main_loop`, `spawn server.run`), parentheses are optional as in statements, and `spawn function() ... end` runs a block. Flywheel Lite and flywheel js have no threads: there `spawn` runs the call at once, and `join()` returns its result or rethrows its error.
 
 ## Shared state
 

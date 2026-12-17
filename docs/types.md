@@ -66,7 +66,7 @@ end
 ping()           # ping db, then closing db
 ```
 
-Destructors suit releasing outside resources; for cleanup at the end of a block, `defer` is more direct. A destructor takes no parameters and has no access modifier. In [Flywheel Lite](../lite/README.md) and flywheel.js destructors run when the collector frees an instance or at exit, not as soon as the last reference drops.
+Destructors suit releasing outside resources; for cleanup at the end of a block, `defer` is more direct. A destructor takes no parameters and has no access modifier. In [Flywheel Lite](../lite/README.md) and flywheel js destructors run when the collector frees an instance or at exit, not as soon as the last reference drops.
 
 ### Member visibility and readonly fields
 

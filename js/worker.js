@@ -1,7 +1,7 @@
 /* Runs Flywheel programs off the main thread, so a runaway loop can be stopped by terminating
  * the worker. The interpreter stays alive after a run so event handlers in the app preview can
  * call back into the program (as in `flywheel desktop`); the app re-renders after each event.
- * flywheel.js is a copy of github.com/pmorphia/flywheel.js; update it from there. */
+ * flywheel.js (the file next to this one) is a copy of flywheel.js from github.com/pmorphia/flywheel-js; update it from there. */
 importScripts("flywheel.js");
 
 let I = null, appRoot = null, handlers = [], session = null, buffer = [], runId = 0;
@@ -48,7 +48,7 @@ onmessage = e => {
     appRoot = null; handlers = [];
     let r;
     try { r = Flywheel.run(m.code, { print, error, diagnostic, name: m.name || "main.fw", stdin: m.stdin }); }
-    catch (err) { error("flywheel.js internal error: " + (err && err.message || err)); r = { status: 1 }; }
+    catch (err) { error("flywheel js internal error: " + (err && err.message || err)); r = { status: 1 }; }
     I = r.interp || null;
     if (r.value instanceof Flywheel.FwElement) appRoot = r.value;
     const ms = performance.now() - t0;
@@ -76,7 +76,7 @@ onmessage = e => {
   } else if (m.type === "repl") {
     runId = m.id;
     if (!session) session = new Flywheel.Session({ print, error, diagnostic });
-    try { session.exec(m.code); } catch (err) { error("flywheel.js internal error: " + (err && err.message || err)); }
+    try { session.exec(m.code); } catch (err) { error("flywheel js internal error: " + (err && err.message || err)); }
     flush();
     postMessage({ type: "done", id: m.id, status: 0, repl: true });
   } else if (m.type === "check") {
@@ -86,7 +86,7 @@ onmessage = e => {
     catch (err) {
       ok = false;
       if (err instanceof Flywheel.CompileError) diagnostic(Flywheel.compileReport(err, m.name, m.code));
-      else error("flywheel.js internal error: " + (err && err.message || err));
+      else error("flywheel js internal error: " + (err && err.message || err));
     }
     flush();
     postMessage({ type: "checked", id: m.id, ok, name: m.name });

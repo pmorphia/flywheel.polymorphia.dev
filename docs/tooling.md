@@ -111,7 +111,7 @@ Flywheel runtime error: NumericError: integer division by zero
   at totals.fw:13:7 in <module>
 ```
 
-The record keeps the message and locations only, never source lines: it lives in `$XDG_STATE_HOME/flywheel/errors` (by default `~/.local/state`; `%LOCALAPPDATA%` on Windows), one file per source file, replaced by its next error. Code given with `-x`, standard input, and URLs are not recorded, and a program built with `--build` keeps nothing when it runs on its own. [Flywheel Lite](https://github.com/pmorphia/flywheel-lite) (`fwl -E`) and flywheel.js (`flywheel-js -E`) print the same tracebacks and keep their own records.
+The record keeps the message and locations only, never source lines: it lives in `$XDG_STATE_HOME/flywheel/errors` (by default `~/.local/state`; `%LOCALAPPDATA%` on Windows), one file per source file, replaced by its next error. Code given with `-x`, standard input, and URLs are not recorded, and a program built with `--build` keeps nothing when it runs on its own. [Flywheel Lite](https://github.com/pmorphia/flywheel-lite) (`fwl -E`) and flywheel js (`flywheel-js -E`) print the same tracebacks and keep their own records.
 
 ## Debugging
 
