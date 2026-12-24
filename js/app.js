@@ -65,8 +65,8 @@ const LITE_INSTALL = {
 };
 const JS_INSTALL = {
   tag: '<script src="https://flywheel.polymorphia.dev/js/flywheel.js"></script>\n<script>\n  Flywheel.run(\'print "Hello from {1 + 1} worlds"\', { print: console.log });\n</script>',
-  npx: "npx github:pmorphia/flywheel.js run main.fw",
-  npm: "npm install github:pmorphia/flywheel.js",
+  npx: "npx github:pmorphia/flywheel-js run main.fw",
+  npm: "npm install github:pmorphia/flywheel-js",
   file: "js/flywheel.js",
 };
 const platform = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "").toLowerCase();
@@ -356,7 +356,7 @@ function stopProgram(reason) {
   return true;
 }
 function setRunState(text, cls) { edRun.className = cls || ""; edRun.textContent = text || ""; }
-// `flywheel check`: parsed in the worker, which has flywheel.js; ids of checks in flight -> file name
+// `flywheel check`: parsed in the worker, which has flywheel js; ids of checks in flight -> file name
 const checking = {};
 function checkProgram(code, name) {
   const id = ++seq;
@@ -550,7 +550,7 @@ const term = (() => {
           line(`<span class="o-dim">the real compiler also has build, desktop, serve, test, format, doc and lsp — </span><a href="#" data-install>install it</a>`);
           return;
         }
-        if (sub === "version") return text("flywheel 2.26 (beta-26) — flywheel.js 2.11 (beta-11), in your browser");
+        if (sub === "version") return text("flywheel 2.26 (beta-26) — flywheel js 2.11 (beta-11), in your browser");
         if (sub === "repl") return startRepl();
         if (sub === "--error") return lastError(a[1] || fileName.textContent);
         if (sub === "run" || sub === "check") {
@@ -584,17 +584,17 @@ const term = (() => {
     } },
     { name: "learn", desc: "open the lessons", args: LESSONS.map(l => l.id), run(a) { go("#/learn" + (a[0] ? "/" + lessonId(a[0]) : "")); } },
     { name: "docs", alias: ["man"], desc: "open the documentation", args: DOCS.map(d => d.id), run(a) { go("#/docs" + (a[0] ? "/" + a[0] : "")); } },
-    { name: "install", desc: "open the install menu (flavors: flywheel / lite / flywheel.js)", args: ["flywheel", "lite", "js", "sh", "ps1"], run(a) {
+    { name: "install", desc: "open the install menu (flavors: flywheel / lite / js)", args: ["flywheel", "lite", "js", "sh", "ps1"], run(a) {
         if (a[0] === "flywheel-lite" || a[0] === "fwl") a = ["lite"];
         const os = a[0] === "ps1" ? "windows" : a[0] === "sh" ? "linux" : OS;
         const it = INSTALL[os];
-        if (a[0] === "js" || a[0] === "flywheel.js") { line(`<span class="o-dim">in your browser it is already here; in Node:</span>`); line(`  <span class="o-cyan">${esc(JS_INSTALL.npx)}</span>`); }
+        if (a[0] === "js" || a[0] === "flywheel js") { line(`<span class="o-dim">in your browser it is already here; in Node:</span>`); line(`  <span class="o-cyan">${esc(JS_INSTALL.npx)}</span>`); }
         else if (a[0] === "lite") { line(`<span class="o-dim">run this ${LITE_INSTALL[OS].run}:</span>`); line(`  <span class="o-acc">${esc(LITE_INSTALL[OS].cmd)}</span>`); }
         else {
           line(`<span class="o-dim">run this ${it.run}:</span>`);
           line(`  <span class="o-acc">${esc(it.cmd)}</span>`);
         }
-        openInstall(undefined, a[0] === "lite" ? "lite" : a[0] === "js" || a[0] === "flywheel.js" ? "js" : "flywheel");
+        openInstall(undefined, a[0] === "lite" ? "lite" : a[0] === "js" || a[0] === "flywheeljs" ? "js" : "flywheel");
     } },
     { name: "github", alias: ["gh"], desc: "Flywheel on GitHub", args: ["flywheel", "pulley", "vscode-flywheel"], run(a) {
         open("https://github.com/pmorphia/" + (a[0] || "flywheel"));
@@ -664,7 +664,7 @@ const term = (() => {
   /* ---------- REPL */
   function startRepl() {
     repl = { buf: [] };
-    line(`<span class="o-vio">flywheel.js 2.11 (beta-11) playground repl</span> <span class="o-dim">— statements and expressions; an expression on its own is printed.</span>`);
+    line(`<span class="o-vio">flywheel js 2.11 (beta-11) playground repl</span> <span class="o-dim">— statements and expressions; an expression on its own is printed.</span>`);
     line(`<span class="o-dim">:show lists the session, :reset clears it, :quit (or Ctrl+D) leaves</span>`);
     replLog = [];
     setPs1(); render();
@@ -870,7 +870,7 @@ function rerenderProse() {
 /* ================================================================ install */
 const dlg = $("#installDlg"), ipanel = $("#ipanel"), idetail = $("#idetail");
 let pick = "flywheel", dlgOs = OS, closing = null;
-const THEME_NAME = { flywheel: "flywheel", lite: "flywheel lite", js: "flywheel.js" };
+const THEME_NAME = { flywheel: "flywheel", lite: "flywheel lite", js: "flywheel js" };
 const PICKS = ["flywheel", "lite", "js"];
 const osTabs = table => `<div class="os-tabs" role="group" aria-label="Operating system">${Object.entries(table).map(([k, v]) => `<button type="button" data-os="${k}" aria-pressed="${k === dlgOs}">${v.label}${k === OS ? '<span class="me">you</span>' : ""}</button>`).join("")}</div>`;
 const rawScript = it => method("Raw script", `download ${it.file}, read it, then run it yourself`,
@@ -912,11 +912,11 @@ function paintInstall() {
       <p class="inote">Run programs with <code>flywheel-lite hello.fw</code> or the short alias <code>fwl hello.fw</code>; start a session with <code>fwl --repl</code>. Native executables, static type checking, networking, databases, threads and native imports need the compiler; switch to <b style="color:#d4ff3a">flywheel</b> above for those.</p>`;
   } else {
     COPY.tag = JS_INSTALL.tag; COPY.npx = JS_INSTALL.npx; COPY.npm = JS_INSTALL.npm;
-    html = `<h3>Use <em>flywheel.js</em></h3><p>It is already running on this page. Nothing to install for the browser; one file for everything else.</p>
+    html = `<h3>Use <em>flywheel js</em></h3><p>It is already running on this page. Nothing to install for the browser; one file for everything else.</p>
       <div class="methods">
         ${method("In your browser", "this page is the playground", `<div class="irow"><button class="btn ibtn" type="button" id="jsPlay">▶ Open the playground</button><a class="btn" href="#/learn" id="jsLearn">Start the tutorial</a></div>`, true)}
         ${method("Script tag", "add it to any web page", cmdBox(JS_INSTALL.tag, "tag"))}
-        ${method("Download the file", "dependency-free, MIT licensed", `<div class="irow"><a class="btn ibtn" href="${JS_INSTALL.file}" download="flywheel.js">↓ Download flywheel.js</a><a class="btn" href="https://github.com/pmorphia/flywheel.js" target="_blank" rel="noopener">GitHub ↗</a></div>`)}
+        ${method("Download the file", "dependency-free, MIT licensed", `<div class="irow"><a class="btn ibtn" href="${JS_INSTALL.file}" download="flywheel.js">↓ Download flywheel js</a><a class="btn" href="https://github.com/pmorphia/flywheel-js" target="_blank" rel="noopener">GitHub ↗</a></div>`)}
         ${method("Node command line", "run, check, export, debug, serve, repl", cmdBox(JS_INSTALL.npx, "npx") + `<p class="inote">Or add it to a project: <code>${esc(JS_INSTALL.npm)}</code></p>`)}
       </div>
       <p class="inote">Static type checking, files, networking, databases and native imports need the real compiler; switch to <b style="color:#d4ff3a">flywheel</b> above for those.</p>`;
