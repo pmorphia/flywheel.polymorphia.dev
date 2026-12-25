@@ -550,7 +550,7 @@ const term = (() => {
           line(`<span class="o-dim">the real compiler also has build, desktop, serve, test, format, doc and lsp — </span><a href="#" data-install>install it</a>`);
           return;
         }
-        if (sub === "version") return text("flywheel 2.26 (beta-26) — flywheel js 2.11 (beta-11), in your browser");
+        if (sub === "version") return text("flywheel 2.26 (beta-26) — flywheel js 2.18 (beta-18), in your browser");
         if (sub === "repl") return startRepl();
         if (sub === "--error") return lastError(a[1] || fileName.textContent);
         if (sub === "run" || sub === "check") {
@@ -664,7 +664,7 @@ const term = (() => {
   /* ---------- REPL */
   function startRepl() {
     repl = { buf: [] };
-    line(`<span class="o-vio">flywheel js 2.11 (beta-11) playground repl</span> <span class="o-dim">— statements and expressions; an expression on its own is printed.</span>`);
+    line(`<span class="o-vio">flywheel js 2.18 (beta-18) playground repl</span> <span class="o-dim">— statements and expressions; an expression on its own is printed.</span>`);
     line(`<span class="o-dim">:show lists the session, :reset clears it, :quit (or Ctrl+D) leaves</span>`);
     replLog = [];
     setPs1(); render();
