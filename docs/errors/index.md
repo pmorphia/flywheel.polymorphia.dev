@@ -1,6 +1,6 @@
 # Errors explained
 
-Every uncaught error and every compile error ends with a `learn more` link to one of these pages. Each explains what the error means, with an example that causes it and one that works. How errors are thrown, caught, and declared is described in [exceptions and typed Results](../errors.md).
+Every uncaught error and every compile error ends with a link to one of these pages. Each explains what the error means, with an example that causes it and one that works. How errors are thrown, caught, and declared is described in [exceptions and typed Results](../errors.md).
 
 ## Writing code: tokens and lines
 

@@ -1,6 +1,6 @@
 # Exceptions and typed Results
 
-Looking for an error you got? The `learn more` link at the end of its report leads to its page: see [errors explained](errors/index.md).
+Looking for an error you got? The link at the end of its report leads to its page: see [errors explained](errors/index.md).
 
 `throw expression` raises a typed value. `catch Type name` matches its type; `catch name` or `catch Error name` catches any error. A catch-all must be last. Primitive values, strings, class instances, and supported collection values can be thrown; null, void, and callable values cannot.
 
@@ -57,7 +57,7 @@ Flywheel runtime error: OutOfStock: no tea left
   at shop.fw:3:1 in <module>
     3 | throw OutOfStock("tea") with "no tea left"
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  learn more: https://example.com/errors/out-of-stock
+https://example.com/errors/out-of-stock
 ```
 
 The link is a plain string without interpolation. It becomes a last readonly field, `string docs`, so a handler can show it as `e.docs`. Any other class that is thrown gets the same line from a `string docs` field with a value. `docs` stays usable as a name everywhere else.

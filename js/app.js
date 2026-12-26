@@ -470,17 +470,17 @@ const term = (() => {
   const scroll = () => { body.scrollTop = body.scrollHeight; };
   const line = html => { out.insertAdjacentHTML("beforeend", `<div class="ln">${html}</div>`); trim(); scroll(); };
   const text = s => line(esc(s));
-  // "learn more: URL" at the end of an error. The program can choose the link (`error Name docs
+  // The link at the end of an error. The program can choose the link (`error Name docs
   // "link"`), so only web addresses become one; this site's error pages open in this tab.
-  const learnMore = url => {
+  const docsLine = url => {
     const own = /^https:\/\/flywheel\.polymorphia\.dev\/(#\/errors\/[\w-]+)$/.exec(url);
     const link = own ? `<a href="${own[1]}" class="d-loc">${esc(url)}</a>` : /^https?:\/\//i.test(url) ? `<a href="${esc(url)}" class="d-loc" target="_blank" rel="noopener noreferrer">${esc(url)}</a>` : esc(url);
-    return `  <span class="o-dim">learn more:</span> ${link}`;
+    return link;
   };
   const err = s => {
-    const m = /^([^]*)\n  learn more: (https:\/\/flywheel\.polymorphia\.dev\/#\/errors\/[\w-]+)$/.exec(s);
+    const m = /^([^]*)\n(https:\/\/flywheel\.polymorphia\.dev\/#\/errors\/[\w-]+)$/.exec(s);
     line(`<span class="o-err">${esc(m ? m[1] : s)}</span>`);
-    if (m) line(learnMore(m[2]));
+    if (m) line(docsLine(m[2]));
   };
   /* Tracebacks and compile errors, as `flywheel` prints them in a terminal: each location is a
    * link to that line of the editor, followed by its source line with the failing range marked.
@@ -522,7 +522,7 @@ const term = (() => {
         i += repeats;
       }
     }
-    if (r.docs) line(learnMore(String(r.docs)));
+    if (r.docs) line(docsLine(String(r.docs)));
     if (record) {
       const kept = { ...r, frames: frames.map(({ text, x, ...f }) => f), time: Date.now() };
       store.set("fw.lastError." + (record === true ? fileName.textContent : record), JSON.stringify(kept));

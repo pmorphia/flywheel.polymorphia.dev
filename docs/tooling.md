@@ -129,7 +129,7 @@ Flywheel runtime error: NumericError: integer division by zero
   at totals.fw:13:7 in <module>
    13 | print compute([1, 2, 0])
       |       ^^^^^^^^^^^^^^^^^^
-  learn more: https://flywheel.polymorphia.dev/#/errors/division-by-zero
+https://flywheel.polymorphia.dev/#/errors/division-by-zero
 ```
 
 The last line links to an article about the error, with an example that causes it and one that works. Compile errors have it too. All the articles are listed in [errors explained](errors/index.md). An error type of your own can [name its own page](errors.md#declaring-error-types); without one, the link explains uncaught errors in general. Caught errors print nothing, and nothing is downloaded: the compiler and the runtime contain the list of articles.

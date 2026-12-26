@@ -473,7 +473,7 @@ function docsFor(type, message) {
   }
   return DOCS_URL + (known ? best || fallback || other : other);
 }
-const learnMore = slug => `\n  learn more: ${DOCS_URL}${slug}`;
+const docsLine = slug => `\n${DOCS_URL}${slug}`;
 function compileReport(e, name, src) {
   return { kind: "compile", type: "", message: e.message, docs: docsFor("", e.message), frames: [{ file: name, fn: "", line: e.line || 0, col: e.col || 1, sline: 0, scol: 0, eline: 0, ecol: 0, text: lineText(src, e.line) }], omitted: 0, omittedAt: 0 };
 }
@@ -552,7 +552,7 @@ function formatDiagnostic(r, opts) {
       i += repeats;
     }
   }
-  if (r.docs) out.push("  " + paint(c.dim, "learn more:") + " " + paint(c.cyan, r.docs));
+  if (r.docs) out.push(paint(c.cyan, r.docs));
   return out.join("\n");
 }
 
@@ -2399,8 +2399,8 @@ class Interp {
       if (e instanceof FwThrow) { this.report(this.runtimeReport(e)); return { status: 1, error: e.value }; }
       if (e instanceof CompileError) { this.report(compileReport(e, this.mainName || "main.fw", this.mainSource)); return { status: 1, compileError: e }; }
       if (e instanceof ExitSig) return { status: e.code, value: null };
-      if (e instanceof RangeError && /call stack/i.test(e.message)) { this.errOut("Flywheel runtime error: stack overflow" + learnMore("stack-overflow")); return { status: 1 }; }
-      if (e instanceof StepLimit) { this.errOut("Flywheel runtime error: time limit exceeded (flywheel.js stops programs that run too long)" + learnMore("time-limit")); return { status: 1 }; }
+      if (e instanceof RangeError && /call stack/i.test(e.message)) { this.errOut("Flywheel runtime error: stack overflow" + docsLine("stack-overflow")); return { status: 1 }; }
+      if (e instanceof StepLimit) { this.errOut("Flywheel runtime error: time limit exceeded (flywheel.js stops programs that run too long)" + docsLine("time-limit")); return { status: 1 }; }
       this.errOut(`flywheel.js internal error: ${e && e.message || e}${this.line ? ` (line ${this.line})` : ""}`);
       if (typeof console !== "undefined") console.error(e);
       return { status: 1 };
@@ -2464,9 +2464,9 @@ class Interp {
         if (this.opts && this.opts.diagnostic) { this.opts.diagnostic(r); return null; }
         return formatDiagnostic(r);
       }
-      if (e instanceof StepLimit) return "Flywheel runtime error: time limit exceeded" + learnMore("time-limit");
+      if (e instanceof StepLimit) return "Flywheel runtime error: time limit exceeded" + docsLine("time-limit");
       if (e instanceof ExitSig) return null;
-      if (e instanceof RangeError) return "Flywheel runtime error: stack overflow" + learnMore("stack-overflow");
+      if (e instanceof RangeError) return "Flywheel runtime error: stack overflow" + docsLine("stack-overflow");
       return `flywheel.js internal error: ${e && e.message || e}`;
     } finally { activeInterp = savedActive; this.stack = savedStack; }
   }
