@@ -1,14 +1,47 @@
 # Tooling
 
-## Command aliases
+## Command line
 
-Each `flywheel` command has a short alias: `r` (run), `b` (build), `c` (check), `d` (desktop), `s` (serve), `e` (export), `db` (debug), `t` (test), `f` or `fmt` (format), and `u` (update). `doc`, `repl`, `lsp`, and `selftest` have none. `help`, `h`, `-h`, and `--help` print the usage; `version`, `v`, and `--version` print the version.
+Every `flywheel` command is a flag. Without a mode flag, the source file is compiled and run: `flywheel app.fw a b` (or `fw app.fw a b`, the short name installed beside `flywheel`) runs `app.fw` with the program arguments `a b`. Arguments that start with `-` are Flywheel's own; program arguments that start with `-` go after `--` (`flywheel app.fw -- -v`).
 
-A source file in place of a command runs it, as `run` does: `flywheel app.fw a b` (or `fw app.fw a b`, the short name installed beside `flywheel`) is `flywheel run app.fw -- a b`, so every argument after the file goes to the program. `flywheel -s CODE` is `flywheel run -s CODE`. Flywheel Lite (`flywheel-lite`, `fwl`) and `flywheel-js` accept the same form.
+| Flag | Does |
+| --- | --- |
+| `-r`, `--run` | compile and run (the default) |
+| `-b`, `--build` | write an executable (`-o FILE`) |
+| `-w`, `--web` | build for the browser: `FILE.html`, `.js`, `.wasm`, and `.data` (see [the web](web.md)) |
+| `-j`, `--jar` | build a `.jar` that runs with `java -jar` (see [Jars](#jars)) |
+| `-n`, `--native` | with `--jar`: put native code in the jar |
+| `-c`, `--check` | type-check without running (`--emit-ir FILE`) |
+| `-d`, `--desktop` | show the returned page in a window |
+| `-s`, `--serve` | serve the returned page over HTTP (`--port N`, `--host H`) |
+| `-e`, `--export` | write the returned value to a file |
+| `-D`, `--debug` | print the returned value and run time |
+| `-t`, `--test` | test mode (see [Testing](#testing)) |
+| `-f`, `--format` | format files (`-c` or `--check`: only report) |
+| `--doc` | write HTML documentation |
+| `--repl`, `--lsp`, `--self-test` | interactive session, language server, the compiler's test suite |
+| `-u`, `--update` | reinstall from flywheel.polymorphia.dev |
+| `-v`, `--version` | print the version |
+| `-h`, `--help` | print the usage |
+| `-x CODE`, `--source CODE` | run CODE instead of a file |
+| `-o FILE`, `-O0`..`-O3`, `-g` | output file, optimization level, debug information |
+| `--hot` | reload changed source files while the program runs (see [Hot reload](#hot-reload)) |
+
+Short flags combine and may come before or after the file: `flywheel -bO3 app.fw -o app`, `flywheel app.fw -vt`. `--desktop` and `--serve` together show the page in a window and serve it at the same time (requests are handled one at a time with the window's callbacks, so the served page shows the window's current state). `--update`, `--version`, and `--help` run first and in that order, so
+
+```sh
+flywheel main.fw -dvust
+```
+
+updates Flywheel, prints the new version, then runs `main.fw` in test mode as a desktop app while serving it locally. Other modes cannot be combined (`flywheel -bc` is an error); `--built` is accepted for `--build`. The old command words (`flywheel build app.fw`) are reported with the flag to use instead.
+
+A directory in place of a source file stands for its `source.fw`: `flywheel app` (like `flywheel --check app`, or `flywheel --build app`, which writes the executable `app/app`) uses `app/source.fw`, whose imports resolve beside it.
 
 ## Testing
 
-`flywheel test [files or directories] [-O0..3]` discovers test files named `test_*.fw` or `*_test.fw` (or `.fly`), recursively under the given directories (default: the current directory, skipping `build` and hidden directories). In each file, every top-level function whose name starts with `test_` and that takes no arguments is a test. Each test runs in turn; a failure or error is reported and the remaining tests still run.
+`flywheel --test [files or directories] [-O0..3]` (`-t`) discovers test files named `test_*.fw` or `*_test.fw` (or `.fly`), recursively under the given directories (default: the current directory, skipping `build` and hidden directories). In each file, every top-level function whose name starts with `test_` and that takes no arguments is a test. Each test runs in turn; a failure or error is reported and the remaining tests still run.
+
+Combined with another mode, `--test` is test mode for one program: its `test_*` functions run right before its first top-level `return` (at the end when there is none), and the program stops with an `AssertionError` if any of them fails. `flywheel --desktop --test app.fw` checks the tests and then shows the page; `flywheel -bt app.fw` builds an executable that runs them.
 
 ```flywheel
 import testing
@@ -27,7 +60,7 @@ end
 ```
 
 ```text
-$ flywheel test
+$ flywheel --test
 ./test_math.fw
   ok   test_add
   ok   test_upper
@@ -62,7 +95,7 @@ Zero-argument functions with these names in a test file run around the tests:
 
 ### Coverage
 
-`flywheel test --coverage` counts how often each source line runs. After the tests it prints, for every non-test source file that was compiled, the covered and total lines and the line numbers never run, and writes `coverage.lcov` (LCOV format, for editors and coverage services) in the current directory. Library modules are not counted.
+`flywheel --test --coverage` counts how often each source line runs. After the tests it prints, for every non-test source file that was compiled, the covered and total lines and the line numbers never run, and writes `coverage.lcov` (LCOV format, for editors and coverage services) in the current directory. Library modules are not counted.
 
 ```text
 coverage:
@@ -72,11 +105,11 @@ coverage:
 
 Lines are statements: a line counts when any statement starting on it runs. Bodies of generic functions count once they are instantiated.
 
-The compiler's own regression suite (Python, in `tests/`) runs with `flywheel selftest` or `ctest --test-dir build`.
+The compiler's own regression suite (Python, in `tests/`) runs with `flywheel --self-test` or `ctest --test-dir build`.
 
 ## Formatting
 
-`flywheel format file...` (also `fmt` or `f`) re-indents files in place by block structure with four spaces per level; `flywheel format --check file...` only reports files that would change (exit status 1). Continuation lines (open brackets, trailing operators, `\`) get one extra level, lambda bodies inside call arguments are indented once, and trailing whitespace and extra blank lines at the end of the file are removed.
+`flywheel --format file...` (`-f`) re-indents files in place by block structure with four spaces per level; `flywheel --format --check file...` (`-fc`) only reports files that would change (exit status 1). Continuation lines (open brackets, trailing operators, `\`) get one extra level, lambda bodies inside call arguments are indented once, and trailing whitespace and extra blank lines at the end of the file are removed.
 
 The formatter only changes indentation and trailing whitespace. Lines that start inside a multi-line string or markup literal are left exactly as written, so formatting never changes program output.
 
@@ -96,7 +129,10 @@ Flywheel runtime error: NumericError: integer division by zero
   at totals.fw:13:7 in <module>
    13 | print compute([1, 2, 0])
       |       ^^^^^^^^^^^^^^^^^^
+  learn more: https://flywheel.polymorphia.dev/#/errors/division-by-zero
 ```
+
+The last line links to an article about the error, with an example that causes it and one that works. Compile errors have it too. All the articles are listed in [errors explained](errors/index.md). An error type of your own can [name its own page](errors.md#declaring-error-types); without one, the link explains uncaught errors in general. Caught errors print nothing, and nothing is downloaded: the compiler and the runtime contain the list of articles.
 
 Compile errors show their line the same way, with `^` under the column. Output is colored when standard error is a terminal; `NO_COLOR=1` turns color off and `FORCE_COLOR=1` turns it on. Paths inside the working directory are shown relative to it.
 
@@ -115,10 +151,10 @@ The record keeps the message and locations only, never source lines: it lives in
 
 ## Debugging
 
-`flywheel build -g` (and `run -g`, `check -g`) emits DWARF line tables for functions, methods, lambdas, and the program body, so native debuggers can set breakpoints by Flywheel source line and show Flywheel locations in backtraces:
+`flywheel --build -g` (and `-g` when running or with `--check`) emits DWARF line tables for functions, methods, lambdas, and the program body, so native debuggers can set breakpoints by Flywheel source line and show Flywheel locations in backtraces:
 
 ```sh
-flywheel build -g app.fw -o app
+flywheel --build -g app.fw -o app
 gdb ./app
 (gdb) break app.fw:12
 (gdb) run
@@ -137,7 +173,7 @@ $1 = "sum"
 
 ## Race detection
 
-`flywheel run --race` (also `build`, and `test`) builds the program with a data race detector. While the program runs, every read and write of an array, map, set, class instance, captured variable, or module global is checked against earlier accesses from other threads. Accesses are ordered by `thread.spawn` and `join`, mutex `lock`/`unlock`, and channel `send`/`receive`. When two threads access the same value, at least one writes, and nothing orders them, the program stops with exit status 66:
+`flywheel --race` (also with `--build` and `--test`) builds the program with a data race detector. While the program runs, every read and write of an array, map, set, class instance, captured variable, or module global is checked against earlier accesses from other threads. Accesses are ordered by `thread.spawn` and `join`, mutex `lock`/`unlock`, and channel `send`/`receive`. When two threads access the same value, at least one writes, and nothing orders them, the program stops with exit status 66:
 
 ```text
 flywheel: data race on global variable 'counter': a read by thread 2 conflicts with an earlier write by thread 1; nothing (a mutex, a channel, or join) orders them
@@ -145,11 +181,33 @@ flywheel: data race on global variable 'counter': a read by thread 2 conflicts w
 
 The detector reports races that happen in the run being checked, without false positives from these synchronizations. It slows programs down and is meant for testing. Without `--race`, collection operations are still atomic and memory-safe; see [concurrency](concurrency.md#shared-state).
 
+## Hot reload
+
+`flywheel --hot game.fw` runs a program that switches to new code while it runs. Edit a function in the program's source files, save, and the next call of `hot.reload()` (from `import hot`) after the recompile finishes makes every later call of that function run the new code. [Aperture](https://github.com/pmorphia/aperture) calls it at the start of every frame, so a game picks up a change within a frame of the recompile.
+
+```flywheel
+import hot
+while running do
+    hot.reload()      # a safe point: nothing half-done
+    update()
+end
+```
+
+What changes and what stays:
+
+- **Functions and methods** of the program's own source files (the entry file and the local files it imports; not packages from `.flywheel-modules` or the built-in library) take the new code, including function values taken before the change. A function running at the moment of the switch finishes in the old code.
+- **State stays:** module variables, objects, and everything on the stack carry on with their values. Top-level statements are not run again, so a changed initial value of a module variable does not apply until the next start. A `const` that another file uses keeps its old value there.
+- **A change that would not fit the running program** is reported and skipped, and the program keeps running the old code: adding, removing, or reordering fields, classes, or enum members; changing a function's parameters or result; changing imports. Restart for those. A compile error is reported the same way, and the next save tries again.
+
+`hot.reload()` returns `true` when it switched to new code; `hot.enabled()` is whether this run reloads at all. Without `--hot`, and in built executables, both return `false` and cost nothing. The source files are checked at most four times a second, and recompiling runs in the background (the whole program is compiled again, but only the changed files' functions are linked in).
+
+Hot reload works with the in-process JIT that `flywheel FILE` uses; where that is unavailable, `--hot` says so and runs without reloading.
+
 ## Pages: desktop and serve
 
-`return` outside functions ends the program. Under `run` and `build`, it takes an optional integer exit status (`return 2`; a bare `return` is status 0). Pending `finally` blocks run first. Imported modules cannot return at top level.
+`return` outside functions ends the program. When running and with `--build`, it takes an optional integer exit status (`return 2`; a bare `return` is status 0). Pending `finally` blocks run first. Imported modules cannot return at top level.
 
-`flywheel desktop file.fw` and `flywheel serve file.fw` run a program that returns an `element` or `fragment` at top level:
+`flywheel --desktop file.fw` and `flywheel --serve file.fw` run a program that returns an `element` or `fragment` at top level:
 
 ```flywheel
 import html.*
@@ -161,26 +219,28 @@ return <html>
 </html>
 ```
 
-- `desktop` shows the returned markup in a `desktop.window` (960×640) titled by the page's `<title>`, or `Flywheel` without one, and exits with status 0 when the window closes. Event handlers in the markup work as in [desktop windows](desktop.md#events-and-live-updates). The [desktop backend](desktop.md#build-and-run) must be built.
-- `serve` answers `GET /` with the rendered markup, prints `Serving at http://127.0.0.1:8000/`, and serves until interrupted. Other paths answer 404, and Flywheel event handlers in the markup do not run in the browser. `--port N` picks the port (`0` chooses a free one) and `--host H` the address to listen on (default `127.0.0.1`).
+- `--desktop` shows the returned markup in a `desktop.window` (960×640) titled by the page's `<title>`, or `Flywheel` without one, and exits with status 0 when the window closes. Event handlers in the markup work as in [desktop windows](desktop.md#events-and-live-updates). The [desktop backend](desktop.md#build-and-run) must be built.
+- `--serve` answers `GET /` with the rendered markup, prints `Serving at http://127.0.0.1:8000/`, and serves until interrupted. Other paths answer 404, and Flywheel event handlers in the markup do not run in the browser. `--port N` picks the port (`0` chooses a free one) and `--host H` the address to listen on (default `127.0.0.1`).
 
-Both commands accept the options of `run` and pass arguments after `--` to the program. A top-level `return` of an integer still exits with that status, so a program can stop before showing a page. A program that ends without returning markup is an error: at compile time if it has no such `return`, otherwise at run time. `run` and `build` reject a top-level return of markup; `check` and the language server accept it.
+- Both flags at once (`flywheel -ds file.fw`) show the window and serve the page until the window closes.
+
+They accept the options of running and pass program arguments to the program. A top-level `return` of an integer still exits with that status, so a program can stop before showing a page. A program that ends without returning markup is an error: at compile time if it has no such `return`, otherwise at run time. Running without a page flag and `--build` reject a top-level return of markup; `--check` and the language server accept it.
 
 ## Return values: export and debug
 
-`flywheel export file.fw output [arguments...]` runs a program and writes its top-level return value to `output`. Unlike `run`, any value may be returned. Strings are written as they are, and markup as its HTML; every other value is written as JSON (numbers, bools, arrays, maps, class instances, `Result`, `json.value`; see `json.encode` in the [library reference](../stdlib/README.md#json)). Arguments after the output file (or after `--`) are passed to the program. A program that returns nothing is an error, and a program that fails exits with its status without writing the file.
+`flywheel --export file.fw output [arguments...]` runs a program and writes its top-level return value to `output`. Unlike a plain run, any value may be returned. The output file is `-o FILE` or the first argument after the source. Strings are written as they are, and markup as its HTML; every other value is written as JSON (numbers, bools, arrays, maps, class instances, `Result`, `json.value`; see `json.encode` in the [library reference](../stdlib/README.md#json)). Arguments after the output file (or after `--`) are passed to the program. A program that returns nothing is an error, and a program that fails exits with its status without writing the file.
 
 ```sh
-flywheel export report.fw report.html
-flywheel export totals.fw totals.json 2026 november
+flywheel --export report.fw report.html
+flywheel --export totals.fw totals.json 2026 november
 ```
 
-`flywheel debug file.fw` runs a program and then prints its return value, type, and run time (excluding compilation) on one line to standard error:
+`flywheel --debug file.fw` runs a program and then prints its return value, type, and run time (excluding compilation) on one line to standard error:
 
 ```text
-$ flywheel debug totals.fw -- 2026
+$ flywheel --debug totals.fw -- 2026
 [debug] returned map<string,int> {"days":30,"total":412} in 1.84 ms
-$ flywheel debug -s 'throw "Oops" with "bad"'
+$ flywheel --debug -x 'throw "Oops" with "bad"'
 Flywheel runtime error: Oops: bad
   at <source>:1:1 in <module>
     1 | throw "Oops" with "bad"
@@ -188,34 +248,105 @@ Flywheel runtime error: Oops: bad
 [debug] no return value, exit status 1 in 1.62 ms
 ```
 
-Values longer than 120 characters are shortened. Both commands accept the options of `run`.
+Values longer than 120 characters are shortened. Both accept the options of running.
 
 The [`flywheel` module](../stdlib/README.md#flywheel) does the same from inside a program: `flywheel.run("other.fw")` runs another file and returns its top-level return value instead of exiting.
 
+## Jars
+
+`flywheel --jar app.fw` (`-j`) writes `app.jar` in the working directory (`-o FILE` names another place), which runs with `java -jar app.jar`, program arguments after it. There are two kinds of jar:
+
+| | `flywheel -j app.fw` | `flywheel -jn app.fw` (`--native`) |
+|---|---|---|
+| contains | Java bytecode | native code, and a small Java class that loads it |
+| runs on | any system with Java 17 or later | the operating system and processor it was built on, with Java 17 or later |
+| language | all of it | all of it |
+| library | all but `desktop`, `sqlite`, `ffi`, and imports of C, C++, Rust, and Zig | all of it |
+
+Both behave like the executable `--build` writes: the same output, errors, tracebacks, exit status, and checked arithmetic. What a portable jar cannot do is a compile error that suggests `--native`.
+
+```flywheel
+import java java.util.ArrayList
+
+var names = ArrayList()
+names.add("Ada")
+names.add("Grace")
+for i in 0..<names.size() do
+    print "{i + 1}. {names.get(i)}"
+end
+```
+
+`--check` (`-jc`) only reports errors. With `--serve` (`-js`, and `--port` and `--host`) the jar serves the page the program returns, and with `--desktop --native` (`-djn`) it shows it in a window. `--test` (`-jt`) makes a jar that runs the file's tests first. Optimization levels and `-g` apply to native jars; the JVM optimizes the others while they run. `--race`, `--coverage`, and `--hot` do not work with `--jar`. `__file__` and `__dir__` are the jar's, as they are the executable's with `--build`.
+
+`examples/jar/hello.fw` is a complete example. Building a jar needs no Java, except for programs that import Java classes; Flywheel itself must have been built with a JDK (17 or later) present.
+
+### Settings
+
+`jar.cw`, in the source file's directory, is a [Cogwheel](../stdlib/README.md) file whose `Jar` section describes the jar. Every entry, and the file, may be left out:
+
+```markdown
+# Jar
+
+> id = hello
+
+> name = Hello
+
+> version = 1.0.0
+```
+
+| Entry | Meaning | Default |
+|---|---|---|
+| `id` | 1 to 64 of `a-z`, `0-9`, `-` and `_`, starting with a letter | the source file's name |
+| `name`, `description` | written to the jar's manifest | the id; none |
+| `version` | the jar's version | `0.1.0` |
+| `class` | the Java class the program becomes | `<id>.Main` |
+| `classpath` | jars and directories, separated by commas and relative to `jar.cw`, in which `import java` also looks for classes, and which the jar looks for at the same place relative to itself | only the JDK |
+
+### Java classes
+
+`import java java.lang.Math` (or `import java java.util.ArrayList as List`) names a Java class, like the other [native imports](modules.md#native-imports-c-c-rust-and-zig). `List()` constructs an object, `Math.max(1, 2)` calls a static method, `list.add("x")` calls a method of an object, and `Integer.MAX_VALUE` and `point.x` read public fields. The class is also a type (`function show(List items)`, `List[]`, `List?`), and belongs to the module that imports it, so other modules reach it as `shapes.List`.
+
+Arguments pick the overload that needs the least conversion. An `int` (64 bits) fits `long`, `int` (checked: `ArithmeticException` when it is too large), `double`, and `float`; a `double` also fits `float`; numbers, bools, and chars are boxed for parameters that take objects; objects fit the classes and interfaces they extend. Flywheel's arrays, maps, and instances do not fit Java parameters. Results become `int`, `float`, `double`, `bool`, `char`, `string`, or the Java class. A Java array can only be passed on to other Java methods.
+
+`x is Integer` tests an object's class, `x as Integer` converts it (a `ClassCastException` when it is something else), and `x as Integer?` gives `null` instead. `==` calls `equals`, and `string(x)` and `print` call `toString`. A method that may return `null` can be given a type that says so: `string? home = System.getenv("HOME")`. A Java exception is an error with the name of its class: `catch "NumberFormatException" e`.
+
+Building needs a JDK when a program imports Java classes: `javap`, from `JAVA_HOME` or `PATH`, describes them. Programs with `import java` compile only with `--jar`.
+
+### Calling a program from Java
+
+The functions of a portable jar's program are public static methods of its class, when their parameters and results are `int` (`long` in Java), `float`, `double`, `bool`, `string`, or Java classes. Functions of other modules are named `module$function`. With the jar on the class path:
+
+```java
+hello.Main.start(new String[0]);              // runs the top-level statements
+String text = hello.Main.greeting("Java", 2); // calls functions
+```
+
+An error that a function does not catch becomes a `FlywheelError`, a `RuntimeException`. After `start` returns, global variables keep their values and spawned tasks go on running. Several Java threads may call the program at once; they share its data as spawned tasks do.
+
 ## Source code and URLs
 
-`-s CODE` (or `--source CODE`) runs code given on the command line instead of a file, with every command that takes a source file. Imports resolve from the working directory, and diagnostics name the code `<source>`:
+`-x CODE` (or `--source CODE`) runs code given on the command line instead of a file, with every mode that takes a source file. Imports resolve from the working directory, and diagnostics name the code `<source>`:
 
 ```sh
-flywheel run -s 'print 6 * 7'
-flywheel debug -s 'import math
+flywheel -x 'print 6 * 7'
+flywheel --debug -x 'import math
 return math.sqrt(2.0)'
-flywheel export -s 'import html.*
+flywheel --export -x 'import html.*
 return <p>generated</p>' page.html
 ```
 
 The source file may also be a URL: `https://`, `http://`, `ftp://`, `ftps://`, and `sftp://` are downloaded with `curl`; `ssh://[user@]host[:port]/path` and `scp://` read the file with `ssh` (a path starting `/~/` is relative to the remote home directory); `file://` names a local file. `ws://` and `wss://` are rejected: a WebSocket is a stream of messages, not a file. Modules that a program fetched by URL imports are fetched from beside it (`import helpers` in `https://example.com/app/main.fw` loads `https://example.com/app/helpers.fw`), except names of library and native modules and installed packages, which resolve as usual.
 
 ```sh
-flywheel run https://example.com/tools/hello.fw
-flywheel build ssh://me@server/~/projects/app/main.fw -o app
+flywheel https://example.com/tools/hello.fw
+flywheel --build ssh://me@server/~/projects/app/main.fw -o app
 ```
 
 Downloads run on every compile. Only run code from sources you trust: a program fetched by URL runs with your permissions, like a local one.
 
 ## Interactive sessions
 
-`flywheel repl` reads statements, expressions, and declarations. An expression on its own is printed. Multi-line input (such as a function) continues until the block is complete. Each input is added to a session program that is compiled and run again from the start; only output produced by the new input is shown, and inputs that fail are dropped. Because earlier statements run again, side effects such as writing files or reading input repeat. `:show` lists the session, `:reset` clears it, and `:quit` ends it.
+`flywheel --repl` reads statements, expressions, and declarations. An expression on its own is printed. Multi-line input (such as a function) continues until the block is complete. Each input is added to a session program that is compiled and run again from the start; only output produced by the new input is shown, and inputs that fail are dropped. Because earlier statements run again, side effects such as writing files or reading input repeat. `:show` lists the session, `:reset` clears it, and `:quit` ends it.
 
 ```text
 fw> var x = 4
@@ -228,7 +359,7 @@ fw> sq(x)
 
 ## Documentation
 
-`flywheel doc module.fw [-o module.html]` writes an HTML page for a module. The first comment block of the file describes the module; the `#` comment lines directly above a public function, class, interface, enum, constant, field, or method document it. Private declarations are left out. In comments, blank comment lines separate paragraphs, `` `code` `` marks code, and lines between ```` ``` ```` fences are shown as code blocks.
+`flywheel --doc module.fw [-o module.html]` writes an HTML page for a module. The first comment block of the file describes the module; the `#` comment lines directly above a public function, class, interface, enum, constant, field, or method document it. Private declarations are left out. In comments, blank comment lines separate paragraphs, `` `code` `` marks code, and lines between ```` ``` ```` fences are shown as code blocks.
 
 ```flywheel
 # Inventory helpers.
@@ -241,34 +372,41 @@ end
 
 ## Packages
 
-Packages are managed by [Pulley](../../pulley/README.md) (`pulley`, also `ppm`), a separate tool; the `flywheel` command only compiles, runs, and tests. Pulley reads a project's `pulley.toml`, resolves versions from Distrobase registries (`wednesware.org` by default) through Hydrogen, records them in `pulley.lock`, and installs the packages where the compiler looks for them:
+Packages are managed by [Pulley](../../pulley/README.md) (`pulley`, also `ppm`), a separate tool; the `flywheel` command only compiles, runs, and tests. Pulley reads a project's `pulley.toml`, resolves versions from Distrobase registries (`wednesware.org` by default) through Hydrogen, records them in `pulley.lock`, and installs the packages where the compiler looks for them. It installs Flywheel packages only (those with a `pulley.toml`) and refuses other distributions on a registry:
 
 ```sh
 pulley new app && cd app
-pulley add wednesware.shapes        # adds shapes = "wednesware.shapes=^1.2.0" and installs it
-flywheel run app.fw                 # `import shapes` finds .flywheel-modules/shapes
-pulley install -g wednesware.shapes # for every program of this Flywheel installation
+# in pulley.toml: [dependencies] shapes = "wednesware.shapes=^1.2"
+pulley pull                         # installs it into .flywheel-modules
+flywheel app.fw                     # `import shapes` finds .flywheel-modules/shapes
+pulley pull driveshaft              # polymorphia.driveshaft, for every program of this installation
+pulley pull driveshaft -b           # only its command
 ```
+
+`pulley pull NAME` never changes a `pulley.toml`. A name without an author is a polymorphia package.
+
+`pulley new NAME` starts a project, and `pulley new NAME --game` a game: [Aperture](https://github.com/pmorphia/aperture) as a dependency, a small playable game loop, an `assets/` directory, and a `start` script (`pulley pull && pulley run start`).
 
 The compiler resolves `import name` (after local `.fw`/`.fly` files) in:
 
 1. every `.flywheel-modules` directory at or above the importing file, nearest first (a nested project that installs only some packages still sees the enclosing project's, and the nearest directory wins a name), then
-2. the installation-wide `modules` directory: `<install>/modules`, where `<install>` holds `bin/flywheel` (or is the executable's directory when it is not in `bin`), or `$FLYWHEEL_HOME/modules` when `FLYWHEEL_HOME` is set;
+2. the installation-wide `modules` directory (where `pulley pull NAME` links libraries): `<install>/modules`, where `<install>` holds `bin/flywheel` (or is the executable's directory when it is not in `bin`), or `$FLYWHEEL_HOME/modules` when `FLYWHEEL_HOME` is set;
 
 and then library and native modules. In a modules directory, a package is a directory named by its import name, or a `name.link` file containing the path of the package directory (Pulley uses these for path dependencies). `import name` loads the package's main module (`main` in its `pulley.toml`, else `name.fw`, `main.fw`, or `lib.fw`); `import name.part` loads `part.fw` in the package. Packages see each other by import name, because one project's packages share one directory; a package that ships its own `.flywheel-modules` resolves from it first. A module that is not found is reported with the directories that were searched.
 
 ## Editor integration
 
-`flywheel lsp` is a Language Server Protocol server over standard input and output. It provides:
+`flywheel --lsp` is a Language Server Protocol server over standard input and output. It provides:
 
 - diagnostics on open, change, and save, checking unsaved buffers (including unsaved imported modules that are open in the editor) with the full compiler front end;
 - hover: the declaration's source line and its documentation comment;
 - go to definition and find references for locals, parameters, functions, classes, fields, methods, enum members, and names in imported local modules, packages, and library modules (including names inside string interpolations);
 - rename across open documents and the declaring file;
-- completion of names in scope, keywords, module members after `module.`, and class members after `this.`;
+- completion that follows the context: locals, parameters, globals, wildcard-imported names, keywords, and built-ins; module members after `module.`; fields and methods after `this.` and after a variable whose type its declaration shows (`Point p`, `var p = geo.Point(1)`, strings, arrays, maps, `desktop.window`); module names, local files, folders, and packages after `import`; files and folders inside path strings (`fs.read("data/`); tags and components after `<` (qualified `<html.h1>` after `import html`) and the open element after `</`; modules that are not imported yet, which add their `import` line when chosen; and whole-line templates such as `__page__` (an HTML page), `__window__` (a desktop window, adding `import desktop`), `__server__`, `__main__`, `__class__`, `__test__`, `__cli__`, `__try__`, `__for__`, and `__match__`;
+- `flywheel/bareCalls`, the calls written without parentheses (`print 1, 2`), which editors can show with ghost parentheses;
 - document symbols (the outline); and
 - whole-document formatting with the formatter above.
 
-Navigation uses a syntactic index of each file, so it works while a file has type errors; `obj.member` resolves through the classes that declare a member of that name. The compiler reports the first error it finds, so the server publishes one diagnostic at a time.
+Diagnostics wait until typing pauses for a quarter of a second, so completion and hover answer at once. Navigation uses a syntactic index of each file, so it works while a file has type errors, and while a line is half written (lines that do not parse are left out, and the last version that parsed fills in); `obj.member` resolves through the classes that declare a member of that name. The compiler reports the first error it finds, so the server publishes one diagnostic at a time.
 
-The [VS Code extension](https://github.com/pmorphia/vscode-flywheel) starts the server for `.fw` and `.fly` files; its `flywheel.path` setting names the compiler. Other editors can start `flywheel lsp` from a generic LSP client.
+The [VS Code extension](https://github.com/pmorphia/vscode-flywheel) starts the server for `.fw` and `.fly` files; its `flywheel.path` setting names the compiler. Other editors can start `flywheel --lsp` from a generic LSP client.

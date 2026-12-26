@@ -1,5 +1,7 @@
 # Exceptions and typed Results
 
+Looking for an error you got? The `learn more` link at the end of its report leads to its page: see [errors explained](errors/index.md).
+
 `throw expression` raises a typed value. `catch Type name` matches its type; `catch name` or `catch Error name` catches any error. A catch-all must be last. Primitive values, strings, class instances, and supported collection values can be thrown; null, void, and callable values cannot.
 
 ```flywheel
@@ -17,9 +19,54 @@ end
 
 Native runtime errors include `FileError`, `IndexError`, `KeyError`, `NumericError`, `AssertionError`, `JsonError`, `CastError`, `SelectorError`, `InputError`, `ProcessError`, `DesktopError`, `RegexError`, `NetworkError`, `ValueError` (invalid arguments and formats: format specs, destructuring lengths, frozen collections, parsing), `HttpError` (HTTP client failures), `DatabaseError` (SQLite), `NativeError` (C++ exceptions and Rust panics or Zig errors from [native imports](modules.md#native-imports-c-c-rust-and-zig)), `ResultError`, and `RuntimeError`. They expose `.message` and format as their message. Error constructors accept a string, for example `throw FileError("missing")`. Custom nominal class errors are matched exactly. `Error` is the universal catch type; builtin errors can also be assigned to an `Error` binding. Rethrowing a catch-all error preserves its original dynamic type.
 
+### Declaring error types
+
+`error Name` declares an error type; `error Name(int status, ...)` gives it fields. `throw Name with "message"` constructs it and sets its message, and `catch Name e` matches it exactly:
+
+```flywheel
+error BadInput
+error HttpFailure(int status)
+
+try
+    throw HttpFailure(503) with "upstream down"
+catch HttpFailure e
+    print e.status, e.message      # 503 upstream down
+end
+```
+
+- **What a declaration is:** an error type is a class with the declared fields (readonly) and a final `string message = ""` field.
+- **Fields and messages:**
+  - Fields are given to the constructor: `HttpFailure(503)`.
+  - The message comes after `with`.
+  - `throw BadInput` throws one with an empty message.
+- **Other types with `with`:**
+  - **Builtin error types:** `throw ValueError with "nope"`.
+  - **Classes:** any class with a `string message` field.
+- **Uncaught errors:** an uncaught error reports its type and message, `Flywheel runtime error: HttpFailure: upstream down`, followed by its [traceback](tooling.md#errors-and-tracebacks).
+
+An error type can say where to read about it. Write `docs` and a link after the declaration, and the report of an uncaught error ends with it:
+
+```flywheel
+error OutOfStock(string item) docs "https://example.com/errors/out-of-stock"
+
+throw OutOfStock("tea") with "no tea left"
+```
+
+```text
+Flywheel runtime error: OutOfStock: no tea left
+  at shop.fw:3:1 in <module>
+    3 | throw OutOfStock("tea") with "no tea left"
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  learn more: https://example.com/errors/out-of-stock
+```
+
+The link is a plain string without interpolation. It becomes a last readonly field, `string docs`, so a handler can show it as `e.docs`. Any other class that is thrown gets the same line from a `string docs` field with a value. `docs` stays usable as a name everywhere else.
+
+Prefer declared error types to string names: a misspelled type in `catch` is a compile error, and the error can carry fields.
+
 ### Named errors and `assert`
 
-`throw "Name" with "message"` raises an error named by a string, without declaring a class. `catch "Name" e` catches errors by name: errors thrown with that name, builtin errors of that type, and instances of a class with that name. The binding is optional (`catch "Name"`). If the name is a builtin error type (`catch "ValueError" e`), the binding has that type; otherwise it is an `Error`. Every error binding has `.name` (its type name as written in source) and `.message`:
+`throw "Name" with "message"` raises an error named by a string, without declaring a type. `catch "Name" e` catches errors by name: errors thrown with that name, builtin errors of that type, and instances of a class with that name. The binding is optional (`catch "Name"`). If the name is a builtin error type (`catch "ValueError" e`), the binding has that type; otherwise it is an `Error`. Every error binding has `.name` (its type name as written in source) and `.message`:
 
 ```flywheel
 function load(string key) returns string
@@ -37,6 +84,14 @@ finally
     print "done"
 end
 ```
+
+Names are matched exactly (case-sensitive). When nothing in the program throws a name that a `catch "Name"` expects, and no class or builtin error has that name, the compiler warns. If a known name is close, the warning suggests it:
+
+```
+main.fw:8:1: warning: catch "EmptyKye" never matches: nothing in the program throws "EmptyKye" or has a class of that name; did you mean "EmptyKey"?
+```
+
+The check is skipped when the program throws a name computed at run time (`throw kind with "message"`).
 
 `assert condition "message"` raises `AssertionError` with the message when the condition is false; the message may be left out (`assertion failed`) or separated by a comma, and `assert(condition, "message")` also works. The condition must be a `bool`.
 

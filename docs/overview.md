@@ -2,7 +2,7 @@
 
 A C++20 compiler that turns Flywheel source into LLVM IR, native object files, and executables. Native markup and components become compiled element construction with escaped HTML serialization. Programs require neither Python nor a runtime interpreter.
 
-Flywheel is currently in its **beta** phase: version **2.26 (beta-26)** (`flywheel --version`).
+Flywheel is currently in its **beta** phase: version **2.41 (beta-41)** (`flywheel --version`).
 
 ## Build
 

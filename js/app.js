@@ -91,14 +91,18 @@ const DOCS = [
   { id: "collections", title: "Collections", group: "Language" },
   { id: "value-conversions", title: "Conversions", group: "Language" },
   { id: "errors", title: "Errors and Results", group: "Language" },
+  { id: "units", title: "Units", group: "Language" },
+  { id: "reactive", title: "Reactive variables", group: "Language" },
   { id: "html-dom", title: "HTML tools", group: "Language" },
   { id: "modules", title: "Modules", group: "Language" },
   { id: "library", title: "Library reference", group: "Libraries" },
   { id: "input-processes", title: "Input and processes", group: "Libraries" },
   { id: "concurrency", title: "Concurrency", group: "Libraries" },
+  { id: "web", title: "Programs in a web page", group: "Libraries" },
   { id: "desktop", title: "Desktop windows", group: "Libraries" },
   { id: "runtime", title: "Runtime and memory", group: "Libraries" },
   { id: "tooling", title: "Tooling", group: "Tools" },
+  { id: "errors/index", title: "Errors explained", group: "Tools" },
 ];
 
 /* ================================================================ toast */
@@ -466,7 +470,18 @@ const term = (() => {
   const scroll = () => { body.scrollTop = body.scrollHeight; };
   const line = html => { out.insertAdjacentHTML("beforeend", `<div class="ln">${html}</div>`); trim(); scroll(); };
   const text = s => line(esc(s));
-  const err = s => line(`<span class="o-err">${esc(s)}</span>`);
+  // "learn more: URL" at the end of an error. The program can choose the link (`error Name docs
+  // "link"`), so only web addresses become one; this site's error pages open in this tab.
+  const learnMore = url => {
+    const own = /^https:\/\/flywheel\.polymorphia\.dev\/(#\/errors\/[\w-]+)$/.exec(url);
+    const link = own ? `<a href="${own[1]}" class="d-loc">${esc(url)}</a>` : /^https?:\/\//i.test(url) ? `<a href="${esc(url)}" class="d-loc" target="_blank" rel="noopener noreferrer">${esc(url)}</a>` : esc(url);
+    return `  <span class="o-dim">learn more:</span> ${link}`;
+  };
+  const err = s => {
+    const m = /^([^]*)\n  learn more: (https:\/\/flywheel\.polymorphia\.dev\/#\/errors\/[\w-]+)$/.exec(s);
+    line(`<span class="o-err">${esc(m ? m[1] : s)}</span>`);
+    if (m) line(learnMore(m[2]));
+  };
   /* Tracebacks and compile errors, as `flywheel` prints them in a terminal: each location is a
    * link to that line of the editor, followed by its source line with the failing range marked.
    * `record` keeps the report (without source) for `flywheel --error FILE`. */
@@ -507,6 +522,7 @@ const term = (() => {
         i += repeats;
       }
     }
+    if (r.docs) line(learnMore(String(r.docs)));
     if (record) {
       const kept = { ...r, frames: frames.map(({ text, x, ...f }) => f), time: Date.now() };
       store.set("fw.lastError." + (record === true ? fileName.textContent : record), JSON.stringify(kept));
@@ -550,7 +566,7 @@ const term = (() => {
           line(`<span class="o-dim">the real compiler also has build, desktop, serve, test, format, doc and lsp — </span><a href="#" data-install>install it</a>`);
           return;
         }
-        if (sub === "version") return text("flywheel 2.26 (beta-26) — flywheel js 2.18 (beta-18), in your browser");
+        if (sub === "version") return text("flywheel 2.41 (beta-41) — flywheel js 2.19 (beta-19), in your browser");
         if (sub === "repl") return startRepl();
         if (sub === "--error") return lastError(a[1] || fileName.textContent);
         if (sub === "run" || sub === "check") {
@@ -664,7 +680,7 @@ const term = (() => {
   /* ---------- REPL */
   function startRepl() {
     repl = { buf: [] };
-    line(`<span class="o-vio">flywheel js 2.18 (beta-18) playground repl</span> <span class="o-dim">— statements and expressions; an expression on its own is printed.</span>`);
+    line(`<span class="o-vio">flywheel js 2.19 (beta-19) playground repl</span> <span class="o-dim">— statements and expressions; an expression on its own is printed.</span>`);
     line(`<span class="o-dim">:show lists the session, :reset clears it, :quit (or Ctrl+D) leaves</span>`);
     replLog = [];
     setPs1(); render();
@@ -802,7 +818,7 @@ async function showLesson(id) {
   try { md = await getMd(`learn/${id}.md`); } catch (e) { lessonBody.innerHTML = `<p class="o-err">Could not load this lesson.</p>`; return; }
   if (currentLesson !== id) return;
   lessonCodes = [];
-  const { html } = FwMarkdown.render(md, { codes: lessonCodes, tryLabel: "Load ▶", link: docLink });
+  const { html } = FwMarkdown.render(md, { codes: lessonCodes, tryLabel: "Load ▶", link: href => docLink(href) });
   const list = `<details${idx === 0 ? " open" : ""}><summary class="o-dim" style="cursor:pointer;margin-bottom:8px">All lessons</summary><ol class="lesson-list">${LESSONS.map(l => `<li><a href="#/learn/${l.id}"${l.id === id ? ' aria-current="page"' : ""}>${esc(l.title)}</a></li>`).join("")}</ol></details>`;
   const nav = `<div class="lesson-nav">${idx > 0 ? `<a class="btn" href="#/learn/${LESSONS[idx - 1].id}">← ${esc(LESSONS[idx - 1].title)}</a>` : "<span></span>"}${idx < LESSONS.length - 1 ? `<a class="btn acc" href="#/learn/${LESSONS[idx + 1].id}">${esc(LESSONS[idx + 1].title)} →</a>` : `<a class="btn acc" href="#/docs">Read the docs →</a>`}</div>`;
   lessonBody.innerHTML = list + html + nav;
@@ -818,20 +834,25 @@ lessonBody.addEventListener("click", e => {
 });
 
 /* ================================================================ docs */
+// Error pages (docs/errors/NAME.md) are at #/errors/NAME: tracebacks link there.
+const docHash = id => id === "errors/index" ? "#/errors" : /^errors\//.test(id) ? `#/${id}` : `#/docs/${id}`;
 const docSide = $("#docSide"), docEl = $("#doc"), docScroll = $("#docScroll");
 {
   let html = "", group = "";
   for (const d of DOCS) {
     if (d.group !== group) { group = d.group; html += `<h4>${esc(group)}</h4>`; }
-    html += `<a href="#/docs/${d.id}" data-doc="${d.id}">${esc(d.title)}</a>`;
+    html += `<a href="${docHash(d.id)}" data-doc="${d.id}">${esc(d.title)}</a>`;
   }
   html += `<p class="src">The language docs come from <a href="https://github.com/pmorphia/flywheel/tree/main/docs" target="_blank" rel="noopener">pmorphia/flywheel</a>. Code samples run in the playground.</p>`;
   docSide.innerHTML = html;
 }
-function docLink(href) {
+function docLink(href, from) {
   if (/^(https?:|mailto:)/.test(href)) return href;
   const [path, anchor] = href.split("#");
-  if (!path) return `#/docs/${currentDoc || "overview"}${anchor ? "/" + anchor : ""}`;
+  const inErrors = /^errors\//.test(from || "");
+  if (!path) return `${docHash(from || "overview")}${anchor ? "/" + anchor : ""}`;
+  const page = /^(?:errors\/)([\w-]+)\.md$/.exec(path) || (inErrors && /^([\w-]+)\.md$/.exec(path));
+  if (page) return docHash("errors/" + page[1]) + (anchor ? "/" + anchor : "");
   const base = path.split("/").pop().replace(/\.md$/, "");
   if (/pulley/.test(path)) return "https://github.com/pmorphia/pulley";
   let id = base;
@@ -840,18 +861,29 @@ function docLink(href) {
   return `#/docs/${id}${anchor ? "/" + anchor : ""}`;
 }
 async function showDoc(id, anchor) {
-  if (!DOCS.some(d => d.id === id)) id = "overview";
+  const article = /^errors\/[\w-]+$/.test(id);
+  if (!article && !DOCS.some(d => d.id === id)) id = "overview";
+  const listed = article ? "errors/index" : id;
   const changed = currentDoc !== id;
   currentDoc = id;
-  $$("[data-doc]", docSide).forEach(a => a.toggleAttribute("aria-current", a.dataset.doc === id));
+  $$("[data-doc]", docSide).forEach(a => a.toggleAttribute("aria-current", a.dataset.doc === listed));
   $$("[data-doc]", docSide).forEach(a => a.getAttribute("aria-current") !== null && a.setAttribute("aria-current", "page"));
   if (changed || !docEl.innerHTML) {
     let md;
-    try { md = await getMd(`docs/${id}.md`); } catch (e) { docEl.innerHTML = `<p class="o-err">Could not load this page.</p>`; return; }
+    try { md = await getMd(`docs/${id}.md`); }
+    catch (e) {
+      mdCache.delete(`docs/${id}.md`);
+      if (currentDoc !== id) return;
+      docEl.innerHTML = article ? `<p>There is no page about this error yet. See <a href="#/errors">all errors</a>.</p>` : `<p class="o-err">Could not load this page.</p>`;
+      currentDoc = null;
+      return;
+    }
     if (currentDoc !== id) return;
     docCodes = [];
-    docEl.innerHTML = FwMarkdown.render(md, { codes: docCodes, link: docLink }).html;
-    document.title = `${DOCS.find(d => d.id === id).title} · Flywheel docs`;
+    docEl.innerHTML = FwMarkdown.render(md, { codes: docCodes, link: href => docLink(href, id) }).html;
+    if (article && id !== "errors/index") docEl.insertAdjacentHTML("afterbegin", `<p class="crumb"><a href="#/errors">← All errors</a></p>`);
+    const known = DOCS.find(d => d.id === id), heading = $("h1", docEl);
+    document.title = `${known ? known.title : heading ? heading.textContent : "Errors"} · Flywheel docs`;
   }
   const target = anchor && document.getElementById(anchor);
   if (target) target.scrollIntoView({ block: "start" }); else if (changed) docScroll.scrollTop = 0;
@@ -859,6 +891,7 @@ async function showDoc(id, anchor) {
 docEl.addEventListener("click", e => {
   const b = e.target.closest(".try"); if (!b) return;
   const code = docCodes[+b.dataset.code];
+  editorOwner = "play";   // the playground view keeps this code
   go("#/");
   edSet(code, "snippet.fw"); saveCode(); runProgram();
 });
@@ -1000,6 +1033,7 @@ function route() {
   const parts = h.split("/").filter(Boolean);
   if (parts[0] === "learn") { setView("learn"); showLesson(parts[1] || LESSONS[0].id); }
   else if (parts[0] === "docs") { setView("docs"); showDoc(parts[1] || "overview", parts[2]); }
+  else if (parts[0] === "errors") { setView("docs"); showDoc("errors/" + (parts[1] || "index"), parts[2]); }
   else if (parts[0] === "p" && parts[1]) {
     let code = null;
     try { code = b64d(parts[1]); } catch (e) { toast("That share link is damaged"); }
@@ -1013,7 +1047,8 @@ addEventListener("hashchange", route);
 /* ================================================================ start */
 editorOwner = "boot";
 route();
-if (editorOwner === "boot") showPlay();
+// a link straight to a lesson or a docs page stays there; the editor is filled when it is shown
+if (editorOwner === "boot" && !["learn", "docs", "errors"].includes(location.hash.split("/")[1])) showPlay();
 edCaret();
 grammarReady.then(() => edRender());
 })();

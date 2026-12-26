@@ -30,6 +30,11 @@ function render(md, opts) {
   while (i < lines.length) {
     const line = lines[i];
     let m;
+    if (/^<!--/.test(line)) {   // a comment: the messages an error page explains
+      flush();
+      while (i < lines.length && !/-->/.test(lines[i])) i++;
+      i++; continue;
+    }
     if ((m = /^```(\w*)\s*(.*)$/.exec(line))) {
       flush();
       const lang = m[1], info = m[2], buf = [];

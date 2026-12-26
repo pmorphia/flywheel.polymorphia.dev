@@ -25,7 +25,7 @@ log.close()
 
 ## Program arguments and exit
 
-`os.args()` returns the program's arguments (excluding the program name). `flywheel run app.fw -- one two` passes `one` and `two`. `os.exit(code = 0)` flushes output and ends the program immediately; `finally` blocks do not run.
+`os.args()` returns the program's arguments (excluding the program name). The built-in name `__args__` is the same list without an import (see [built-in names](language.md#built-in-names)). `flywheel app.fw -- one two` passes `one` and `two`. `os.exit(code = 0)` flushes output and ends the program immediately; `finally` blocks do not run.
 
 ## Running processes with captured output
 
@@ -70,7 +70,7 @@ On POSIX all stages run at once. On Windows stages run one after another, each f
 | `os.shell(string)` | `/bin/sh -c` on POSIX; system `cmd.exe /d /s /c` on Windows | `int` |
 | `os.command(string[])` | First item is the executable, remaining items are individual arguments | `int` |
 
-Both wait for the child and inherit standard input, output, error, environment, and working directory, returning the exit status. Flywheel flushes pending output before launching any process.
+Both wait for the child and inherit standard input, output, error, environment, and working directory, returning the exit status. Flywheel flushes pending output before launching any process. Sockets the program has open are not passed on to child processes, so a connection closes when the program closes it, even while a child runs.
 
 Every argument is passed separately: spaces, empty strings, quotes, Unicode, and shell punctuation remain part of that argument, and nothing is expanded or split. Only `os.shell` interprets shell syntax. Embedded NUL bytes are rejected. Invalid arguments and launch/wait failures raise `ProcessError`; a nonzero exit is returned normally.
 

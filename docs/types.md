@@ -123,7 +123,10 @@ A class can define operators as methods named `operator` followed by the symbol:
 | `operator -()` | unary `-a` |
 | `operator ==(T other) returns bool` | `a == b`, and `a != b` as its negation |
 | `operator <(T other) returns bool` | `a < b`; also `>`, `<=`, `>=` unless those are defined |
-| `operator [](K key)` / `operator []=(K key, V value)` | `a[key]` and `a[key] = value` |
+| `operator [](K key)` / `operator []=(K key, V value)` | `a[key]` and `a[key] = value`; a `slice` parameter receives `a[i:j]` (see [slices](collections.md#slices)) |
+| `operator :(T other)` | `a:b` (otherwise a [slice](collections.md#slices) of two integers) |
+| `operator ..(T other)` | `a..b` and `for x in a..b` (otherwise a range of two integers); `..<` stays integers only |
+| `operator **(T other)` | `a ** b`, and `a **= b` |
 
 ```flywheel
 class Money
@@ -141,7 +144,91 @@ end
 print Money(150) + Money(275)    # $4.25
 ```
 
-The left operand selects the method, so `money * 2` works with `operator *(int k)` but `2 * money` does not. A class without `operator ==` keeps identity comparison (or `equals`, when it defines one). `function to_string returns string` sets how `print`, `string(x)`, and interpolation show an instance.
+The left operand selects the method, so `money * 2` works with `operator *(int k)` but `2 * money` does not. A class without `operator ==` keeps identity comparison (or `equals`, when it defines one). `x in object` calls `object.contains(x)` when the class (or struct) declares one. `function to_string returns string` sets how `print`, `string(x)`, and interpolation show an instance.
+
+## Structs
+
+A `struct` is a value type: a few numbers that travel together, such as a point, a color, or a rectangle. Assigning a struct, passing it, or returning it copies it, and creating one allocates nothing: struct values live in registers and stack slots, so arithmetic on them costs what the same arithmetic on separate variables would.
+
+```flywheel
+struct Vec2
+    double x = 0
+    double y = 0
+
+    function length() returns double
+        return math.sqrt(this.x * this.x + this.y * this.y)
+    end
+    function operator +(Vec2 other) returns Vec2
+        return Vec2(this.x + other.x, this.y + other.y)
+    end
+    function operator *(double k) returns Vec2
+        return Vec2(this.x * k, this.y * k)
+    end
+    static function zero() returns Vec2
+        return Vec2(0, 0)
+    end
+end
+
+var a = Vec2(3, 4)
+var b = a            # a copy
+b.x = 10
+print a.x, b.x                 # 3 10
+print (a + b * 2).x, a == Vec2(3, 4), a
+```
+
+- **Fields** are numbers, [quantities](units.md) such as `float[time]` (stored inline as their amount and unit), `bool`, `char`, enums, and other structs (held inline). A struct cannot hold a string, a collection, or a class instance, and cannot contain itself; use a class for those. Fields are public and assignable.
+- **Construction** takes the fields in order: `Vec2(3, 4)`. Trailing fields with defaults may be left out (`Vec2()`, `Vec2(5)`). Structs have no `constructor` or `destructor`; write a `static function` for other ways to build one.
+- **Methods** receive a copy of the value, so a method cannot change its own fields (`this.x = 1` is a compile error); return a new value instead. Operators work as in classes, and `2 * v` also uses the struct's `operator *` (and `+`) when the number is on the left. Methods cannot be taken as function values; wrap the call in a lambda.
+- **Changing a field** of a struct stored somewhere changes that copy in place, whatever holds it: `v.x = 1`, `body.position.y += 2`, `points[i].x = 0`, `box.low.x = 0`. A field of a temporary (`make().x = 1`) cannot be assigned.
+- **Equality** (`==`, `!=`) compares field by field, unless the struct declares `operator ==`. `in`, `contains`, `index_of`, and `remove` on arrays of structs compare the same way.
+- Structs print like classes (`Vec2(x=3, y=4)`, or their `to_string`), encode to JSON objects, and decode with `json.decode<Vec2>`.
+- `Vec2?` is a nullable struct, and structs work as elements of arrays, tuples, and map values, as class fields, in closures, with generics, in `Result`, and across threads. They cannot be map keys or set elements, cannot be generic, and cannot extend or implement anything. `struct` is a soft keyword: it starts a declaration only as `struct Name` on its own line.
+
+Assigning a class instance or a collection shares it instead; `deep_copy(value)` copies everything a value reaches in one call, for saving and restoring a whole state (see [deep copies](runtime.md#deep-copies)).
+
+An array of structs (like an array of numbers) keeps its elements in one contiguous block: `particles[i]` and `particles[i] = p` read and write that block in place, with no allocation, so a loop over tens of thousands of structs runs at close to the speed of the same loop in C. The block is also what a [native function](modules.md#structs-arrays-and-callbacks) receives for a pointer parameter. Stored anywhere else (a map value, a class field, a closure), a struct is kept in a small heap object and copied out when read; local variables, parameters, and results never touch the heap.
+
+## Built-in vectors
+
+`vector2`, `vector3`, and `vector4` are structs that every program has without an import. Their components are `double`s, for positions and directions as well as grid cells, tiles, and voxels: y points up (north), x right (east), z forward, and w ana. Any integer converts into a component or a distance without a cast (`vector2(col, row)`, `v.x = n`, `v * n`, `v.up(steps)`), checked like an explicit cast. A program's own declaration or import of one of these names takes precedence.
+
+They are written in four ways. The markup form is a void element (no closing tag); its values are numbers (`3`, `-1`, `1.5`, `.25`, `2e3`) or `{expression}`, given by name or in order, and components left out are 0:
+
+```flywheel
+var a = vector3(1, 2, 3)
+var b = vector3(x=1, y=2, z=3)
+var c = <vector3 x=1 y=2 z=3>
+var d = <vector3 1 2 3>
+int n = 4
+var e = <vector2 {n} -1.5>                # or <vector2 x={n} y=-1.5>
+print a == b and b == c and c == d, e     # true <vector2 x=4 y=-1.5>
+```
+
+`v.x`, `v.y`, `v.z`, and `v.w` are the components, assignable like any struct field (`v.x += 1`); `v[0]`, `v[1]`, ... read them by position (as `double`s). Methods return a new vector, each taking a distance that defaults to 1; `v .= up()` moves `v` itself:
+
+| Type | Moves |
+|---|---|
+| `vector2` | `up()`/`north()`, `down()`/`south()`, `left()`/`west()`, `right()`/`east()`, `movex(n)`, `movey(n)` |
+| `vector3` | those, and `forward()`, `backward()`, `movez(n)` |
+| `vector4` | those, and `ana()` (toward +w), `kata()` (toward -w), `movew(n)` |
+
+```flywheel
+var player = <vector2 x=0 y=0>
+player .= north(2)
+player .= east()
+print player                              # <vector2 x=1 y=2>
+print vector4().ana(3).kata().forward()   # <vector4 x=0 y=0 z=1 w=2>
+```
+
+`a..b` is a `tuple` of every point from `a` to `b`, both included, one unit step at a time (the last step on an axis is shorter when the distance is a fraction). Each step moves along the axis with the most distance left (the later axis first on a tie: w, z, y, then x), so the path stays close to the straight line:
+
+```flywheel
+print <vector2 x=0 y=0>..<vector2 x=2 y=2>
+# (<vector2 x=0 y=0>, <vector2 x=0 y=1>, <vector2 x=1 y=1>, <vector2 x=1 y=2>, <vector2 x=2 y=2>)
+for cell in spawn..goal run visit(cell)
+```
+
+Also: `+` and `-` (vectors), unary `-`, `*`, `/`, and `//` (floored) by a number, `==`, `dot`, `cross` (vector3), `length()`, `length_squared()`, `normalized()` (length 1; zero stays zero), `lerp(to, t)`, `distance(other)`, `manhattan(other)` (steps along the grid), `chebyshev(other)` (king moves), `abs()`, `sign()`, `min(other)`, `max(other)`, `clamp(low, high)`, `scaled(other)` (component by component), `neighbors()` (the cells one step away along each axis), `turned_left()`/`turned_right()` (vector2), `toward(to, step)` (at most `step` closer), `limited(length)`, `reflected(normal)`, and `angle_to(other)` (degrees; vector2 and vector3), `angle()`, `rotated(degrees)`, `cross(other)` (a number), and `vector2.from_angle(degrees)` (vector2: counterclockwise from +x with y up), `projected()` (vector4: x, y, z divided by w), `extend(n)` (one dimension more), `xy()`/`xyz()` (fewer), and `to_array()`. They print as their markup: `<vector2 x=1 y=2>`, `<vector2 x=0.5 y=-2>`.
 
 ## Inheritance
 

@@ -1,6 +1,6 @@
 # Concurrency
 
-The `thread` module runs Flywheel code in parallel on native threads. Each thread has its own ownership frames and error channel; reference counting is atomic and the runtime's own tables are synchronized.
+The `thread` module runs Flywheel code in parallel on native threads. Each thread has its own ownership frames and error channel; reference counting is atomic while more than one thread runs, and the runtime's own tables are synchronized.
 
 ```flywheel
 import thread
@@ -100,7 +100,7 @@ A value read directly as part of a simple expression, such as the argument in `p
 
 To find missing synchronization, build or run with `--race`: the program stops with a report when two threads access the same collection, instance, captured variable, or global without a mutex, channel, or join ordering them. See [race detection](tooling.md#race-detection).
 
-`desktop` windows and `web.wait` must run on the main thread. The cycle collector pauses while spawned threads or web workers are running. There is no `async`/`await`; tasks serve as futures.
+`desktop` windows and `web.wait` must run on the main thread. The cycle collector pauses while spawned threads or web workers are running. There is no `async`/`await`; tasks serve as futures. Programs built with `--web` have one thread: a spawned task runs to completion at once ([details](web.md#what-runs-differently)).
 
 ## Web handlers
 
