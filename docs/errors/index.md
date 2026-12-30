@@ -196,7 +196,7 @@ Every uncaught error and every compile error ends with a link to one of these pa
 - [The same name is imported twice](duplicate-import.md)
 - [The module has no such name](module-member.md)
 - [Passing on a module's names](public-import.md)
-- [Importing C, C++, Rust, or Zig](native-import.md)
+- [Importing other languages](native-import.md)
 - [Native code reported an error](native-failure.md)
 - [Native code cannot be built](native-build.md)
 - [A module cannot be downloaded](download-failed.md)

@@ -261,7 +261,7 @@ The [`flywheel` module](../stdlib/README.md#flywheel) does the same from inside 
 | contains | Java bytecode | native code, and a small Java class that loads it |
 | runs on | any system with Java 17 or later | the operating system and processor it was built on, with Java 17 or later |
 | language | all of it | all of it |
-| library | all but `desktop`, `sqlite`, `ffi`, and imports of C, C++, Rust, and Zig | all of it |
+| library | all but `desktop`, `sqlite`, `ffi`, and [native imports](modules.md#native-imports) | all but `import go` |
 
 Both behave like the executable `--build` writes: the same output, errors, tracebacks, exit status, and checked arithmetic. What a portable jar cannot do is a compile error that suggests `--native`.
 
@@ -304,7 +304,7 @@ end
 
 ### Java classes
 
-`import java java.lang.Math` (or `import java java.util.ArrayList as List`) names a Java class, like the other [native imports](modules.md#native-imports-c-c-rust-and-zig). `List()` constructs an object, `Math.max(1, 2)` calls a static method, `list.add("x")` calls a method of an object, and `Integer.MAX_VALUE` and `point.x` read public fields. The class is also a type (`function show(List items)`, `List[]`, `List?`), and belongs to the module that imports it, so other modules reach it as `shapes.List`.
+`import java java.lang.Math` (or `import java java.util.ArrayList as List`) names a Java class, like the other [native imports](modules.md#native-imports). `List()` constructs an object, `Math.max(1, 2)` calls a static method, `list.add("x")` calls a method of an object, and `Integer.MAX_VALUE` and `point.x` read public fields. The class is also a type (`function show(List items)`, `List[]`, `List?`), and belongs to the module that imports it, so other modules reach it as `shapes.List`.
 
 Arguments pick the overload that needs the least conversion. An `int` (64 bits) fits `long`, `int` (checked: `ArithmeticException` when it is too large), `double`, and `float`; a `double` also fits `float`; numbers, bools, and chars are boxed for parameters that take objects; objects fit the classes and interfaces they extend. Flywheel's arrays, maps, and instances do not fit Java parameters. Results become `int`, `float`, `double`, `bool`, `char`, `string`, or the Java class. A Java array can only be passed on to other Java methods.
 

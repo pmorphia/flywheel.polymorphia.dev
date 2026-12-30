@@ -462,7 +462,7 @@
     },
     "imports": {
       "name": "meta.import.flywheel",
-      "begin": "\\b(import)(?:(\\+\\+)|\\s+(c|cxx|rust|zig)\\b(?=\\s+[A-Za-z_\"]))?",
+      "begin": "\\b(import)(?:(\\+\\+)|\\s+(c|cxx|objc|rust|zig|swift|fortran|go|js|java)\\b(?=\\s+(?!as\\b)[A-Za-z_\"]))?",
       "end": "(?=;|#|$)",
       "patterns": [
         {

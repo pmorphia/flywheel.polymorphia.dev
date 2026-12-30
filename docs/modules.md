@@ -52,9 +52,24 @@ import "https://example.com/fw/my-lib.fw" as mylib
 
 URLs use the schemes of [source URLs](tooling.md#source-code-and-urls) (`https`, `http`, `ftp`, `ftps`, `sftp`, `ssh`, `scp`, `file`). A module loaded by URL imports its own relative files and sibling modules by URL as well.
 
-## Native imports: C, C++, Rust, and Zig
+## Native imports
 
-`import c name`, `import cxx name` (also written `import++ name`), `import rust name`, and `import zig name` compile a source file of that language and expose its functions as a module:
+`import` and the name of a language compile a source file of that language and expose its functions as a module:
+
+| Import | Language | Files | Needs |
+|---|---|---|---|
+| `import c name` | C | `.c`, `.h` | the C++ compiler Flywheel was built with |
+| `import cxx name` or `import++ name` | C++ | `.cpp`, `.cc`, `.cxx`, `.c++`, `.hpp`, `.hh`, `.hxx`, `.h` | the same |
+| `import objc name` | [Objective-C](#objective-c) | `.m`; `.mm` (Objective-C++) | macOS: the same; Linux: GNUstep, or `clang` or `gcc` with Objective-C |
+| `import rust name` | Rust | `.rs` | `rustc` |
+| `import zig name` | Zig | `.zig` | `zig` 0.12 or newer |
+| `import swift name` | [Swift](#swift) | `.swift` | `swiftc` |
+| `import fortran name` | [Fortran](#fortran) | `.f90`, `.f95`, `.f03`, `.f08`, `.f18` | `gfortran` |
+| `import go name` | [Go](#go) | `.go` | `go` 1.20 or newer, and a C compiler |
+| `import js name` | [JavaScript](#javascript) | `.js`, `.mjs` | a program built with [`--web`](web.md) |
+| `import java a.b.Name` | [Java](tooling.md#java-classes) | (a class, not a file) | a program built with `--jar` |
+
+Tools are looked up on `PATH`. Objective-C, Swift, Fortran, and Go modules build on Linux and macOS, not on Windows.
 
 ```c
 // geometry.c
@@ -76,9 +91,9 @@ import++ "vendor/text.hpp" as text
 print geometry.hypotenuse(3.0, 4.0), fast.fib(30), fast.shout("hi")
 ```
 
-A dotted name (`import c native.geometry`) searches `native/geometry` next to the importing file and in the entry directory, with the language's extensions: `.c`, `.h` (C); `.cpp`, `.cc`, `.cxx`, `.c++`, `.hpp`, `.hh`, `.hxx`, `.h` (C++); `.rs` (Rust); `.zig` (Zig). A string names a path or a URL, which is downloaded. A Flywheel module named `c`, `cxx`, `rust`, `zig`, or `java` is imported with a string: `import "c"`.
+A dotted name (`import c native.geometry`) searches `native/geometry` next to the importing file and in the entry directory, with the language's extensions in the order above. A string names a path or a URL, which is downloaded. A Flywheel module named like a language, such as `c` or `go`, is still imported with `import go`; `import "go"` works too.
 
-Functions are exposed when their parameters and result use these types:
+Functions are exposed when their parameters and result use these types (the other languages' types are in their own sections below):
 
 | Flywheel | C and C++ | Rust | Zig |
 |---|---|---|---|
@@ -159,7 +174,7 @@ end)
 
 Only types defined in the imported file itself are known (not those from its `#include`s): declare the structs and callback types a wrapper needs in the file, or write a small wrapper source that includes the library's header.
 
-Comments in a C or C++ source name what it needs, so a native module (or a package that contains one) builds without any setup by its user:
+Comments in a C, C++, Objective-C, Swift, or Fortran source (`! flywheel:` in Fortran) name what it needs, so a native module (or a package that contains one) builds without any setup by its user:
 
 | Directive | Effect |
 |---|---|
@@ -170,13 +185,116 @@ Comments in a C or C++ source name what it needs, so a native module (or a packa
 
 `// flywheel(linux): ...`, `(windows)`, `(macos)`, and `(unix)` apply on that platform only. When running a program, the libraries are linked into the module's shared library; `flywheel --build` links them into the executable.
 
+### Objective-C
+
+The C functions of a `.m` file are exposed, as in C. Classes, categories, and protocols stay inside the file: write a function for each thing the program does with them.
+
+```objc
+// speech.m
+#import <Foundation/Foundation.h>
+NSString *shout(NSString *text) { return [text uppercaseString]; }
+NSMutableArray *list_new(void) { return [[NSMutableArray alloc] init]; }
+void list_add(NSMutableArray *list, NSString *item) { [list addObject:item]; }
+NSInteger list_count(NSMutableArray *list) { return [list count]; }
+void list_free(NSMutableArray *list) { [list release]; }
+```
+
+- `NSString *` is a `string`, `NSInteger` and `NSUInteger` are `int`, `CGFloat` and `NSTimeInterval` are `double`, `BOOL` is `bool`, and the C types and structs work as in C. An `NSString *` result of `nil` is the empty string.
+- `id` and pointers to objects are `int` handles. Files are compiled without ARC, so a function that returns an object the program keeps returns a retained one (`alloc`, `copy`, `retain`), and another releases it. With `// flywheel: cflags -fobjc-arc`, pass objects as `void *` and convert them with `__bridge_retained` and `__bridge_transfer`.
+- Each call runs in its own autorelease pool. An `NSException` becomes a `NativeError` with its reason.
+- macOS links Foundation; name other frameworks with `// flywheel(macos): ldflags -framework AppKit`. On Linux, Foundation comes from GNUstep (`gnustep-config` on `PATH`), whose headers may not compile as Objective-C++ (`.mm`).
+
+### Swift
+
+```swift
+// shapes.swift
+enum ShapeError: Error { case negative(Double) }
+func area(_ radius: Double) throws -> Double {
+    if radius < 0 { throw ShapeError.negative(radius) }
+    return 3.14159 * radius * radius
+}
+func scale(_ values: UnsafeMutablePointer<Double>, count: Int, by factor: Double) {
+    for i in 0..<count { values[i] *= factor }
+}
+```
+
+- Top-level functions are exposed unless they are `private`, `fileprivate`, `async`, generic, or on `@MainActor`. Argument labels are left out: `shapes.scale(xs, xs.length, 2)`.
+- `Int` and the sized integers are `int`, `Double`, `Float`, and `CGFloat` are `double`, `Bool` is `bool`, and `String` is `string`. `UnsafePointer<T>`, `UnsafeMutablePointer<T>` (of a number), and the raw pointers are handles that also take an [array](#structs-arrays-and-callbacks).
+- An error thrown by a `throws` function becomes a `NativeError` with the error's description. Traps, such as an index out of range, end the program.
+- `--build` links Swift's libraries into the executable on Linux. That adds about 9 MB, or about 70 when the source imports Foundation.
+
+### Fortran
+
+Procedures with `bind(C)` in free-form source are exposed, inside a module or on their own:
+
+```fortran
+! solver.f90
+module solver
+  use iso_c_binding
+contains
+  function total(n, x) bind(C) result(t)
+    integer(c_int), value :: n
+    real(c_double), intent(in) :: x(n)
+    real(c_double) :: t
+    t = sum(x)
+  end function
+  subroutine multiply(n, a, b, c) bind(C)
+    integer(c_int), value :: n
+    real(c_double), intent(in) :: a(n, n), b(n, n)
+    real(c_double), intent(out) :: c(n, n)
+    c = matmul(a, b)
+  end subroutine
+end module
+```
+
+```flywheel
+import fortran solver
+
+double[] a = [1, 2, 3, 4]          # the columns (1, 2) and (3, 4)
+double[] c = [0, 0, 0, 0]
+solver.multiply(2, a, a, c)
+print solver.total(4, a), c
+```
+
+- `integer` and `real` of the kinds of `iso_c_binding` and `iso_fortran_env` (also through a name such as `wp => c_double`) are `int` and `double`, `logical(c_bool)` is `bool`, and `type(c_ptr), value` is a handle.
+- **Scalars** with `value` or `intent(in)`, or without an intent, are passed as plain numbers. Fortran gets a copy, so changes to an argument without an intent are lost. An `intent(out)` or `intent(inout)` scalar takes an array of one element, which receives the value: `i32[] count = [0]`.
+- **Arrays** are passed without copying, as in C, so the element types must match: `real(c_double)` takes a `double[]`, `integer(c_int)` an `i32[]`. Pass the size as an argument, as an assumed shape (`x(:)`) is not exposed. Fortran stores matrices **by column**: element `(i, j)` of an `n` by `m` matrix, counted from 1, is `a[(i - 1) + (j - 1) * n]`.
+- `character(kind=c_char), intent(in) :: s(*)` takes a `string`, which ends with `c_null_char`; pass its length too if the procedure needs it. Functions cannot return strings.
+- The names are those of the `function` and `subroutine` statements, as written there. `stop` and run-time errors end the program. A file with a main program cannot be imported.
+
+### Go
+
+```go
+// words.go
+package words
+
+import ("errors"; "strings")
+
+func Repeat(text string, n int) (string, error) {
+	if n < 0 {
+		return "", errors.New("negative count")
+	}
+	return strings.Repeat(text, n), nil
+}
+```
+
+- Functions whose names begin with a capital letter are exposed; methods and generic functions are not. The package may have any name, `main` included.
+- The integer types are `int`, `float32` and `float64` are `double`, and `bool` and `string` are themselves. A function returns nothing, one such value, an `error`, or a value and an `error`.
+- An `error` that is not `nil` and a panic become `NativeError`s. A panic in another goroutine ends the program.
+- The file is compiled on its own: it can import the standard library, but not other modules or files of its own package.
+- Go brings its runtime and garbage collector, about 2 MB, once however many Go modules a program imports. Strings are copied both ways, so neither side sees the other's memory. Goroutines keep running between calls. Go modules do not work in programs built with `--jar`.
+
+### JavaScript
+
+`import js name` works in programs built for the browser with `--web`. Types come from JSDoc comments or a `.d.ts` file, and a function that returns a promise is waited for. See [JavaScript](web.md#javascript) on the page about the web.
+
+### What is not exposed, and errors
+
 Functions with other types (unions, bit fields, structs from included headers, classes, templates, generics), `main`, functions inside C++ namespaces and classes, and functions named like Flywheel keywords are not exposed; only the first of overloaded C++ functions is. Rust functions must be `pub` (or `pub(crate)`) and Zig functions `pub` or `export`; C `static` functions are exposed, since the module is compiled together with its source. Integers are converted from Flywheel's 64-bit `int` with the language's usual casts. Strings are UTF-8; string results are copied.
 
-Failures become catchable `NativeError`s: C++ exceptions (with their `what()` message), Rust panics (with the panic message), and Zig error-union results (`!T`, with the error name). Crashes in native code (null pointers, aborts) end the program.
+Failures become catchable `NativeError`s: C++ exceptions (with their `what()` message), Rust panics (with the panic message), Zig error-union results (`!T`, with the error name), Objective-C exceptions, Swift errors, Go errors and panics, and JavaScript exceptions and rejected promises. Crashes in native code (null pointers, aborts) end the program.
 
-`import java java.lang.Math` names a Java class rather than a source file. It works only in programs built with [`--jar`](tooling.md#java-classes).
-
-Each module is compiled once and cached in Flywheel's cache directory (`$XDG_CACHE_HOME/flywheel` or `~/.cache/flywheel`, `%LOCALAPPDATA%\flywheel` on Windows) and recompiled when its source changes. C and C++ use the C++ compiler Flywheel was built with; Rust needs `rustc`, and Zig needs `zig` 0.12 or newer, on `PATH`. `flywheel --build` links the native code into the executable; `flywheel --check` only reads the sources.
+Each module is compiled once and cached in Flywheel's cache directory (`$XDG_CACHE_HOME/flywheel` or `~/.cache/flywheel`, `%LOCALAPPDATA%\flywheel` on Windows) and recompiled when its source changes. `flywheel --build` links the native code into the executable; `flywheel --check` only reads the sources.
 
 ## Public and private declarations
 

@@ -295,7 +295,7 @@ Binary protocols read and build bytes with `byte_length(text)` (the length in by
 
 ## ffi
 
-`ffi` calls functions of shared libraries at run time, without compiling anything (for C sources and headers compiled with the program, see [native imports](../docs/modules.md#native-imports-c-c-rust-and-zig)):
+`ffi` calls functions of shared libraries at run time, without compiling anything (for C sources and headers compiled with the program, see [native imports](../docs/modules.md#native-imports)):
 
 ```flywheel
 import ffi

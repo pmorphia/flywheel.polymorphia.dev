@@ -17,7 +17,9 @@
 "use strict";
 // This interpreter's version, and the Flywheel version whose semantics it follows
 // (the __version__ and __flywheel__ built-in names).
-const VERSION_NUMBER = "2.19", LANGUAGE_VERSION = "2.41";
+const VERSION_NUMBER = "2.20", LANGUAGE_VERSION = "2.42";
+// Languages of native imports, which flywheel.js reads but cannot run.
+const NATIVE_LANGUAGES = { c: "C", cxx: "C++", objc: "Objective-C", rust: "Rust", zig: "Zig", swift: "Swift", fortran: "Fortran", go: "Go", js: "JavaScript", java: "Java" };
 
 /* =========================================================================================
  * errors and control signals
@@ -1050,10 +1052,10 @@ class Parser {
   }
   importStmt() {
     const itk = this.next();
-    // native imports: import c name / cxx / import++ / rust / zig
+    // native imports: import c name / import++ / and the other languages of NATIVE_LANGUAGES
     let lang = null;
     if (this.op("+") && this.op("+", 1) && !this.peek().sp) { this.next(); this.next(); lang = "cxx"; }
-    else if (this.is("id") && /^(c|cxx|rust|zig)$/.test(this.peek().v) && (this.is("id", undefined, 1) || this.is("str", undefined, 1))) lang = this.next().v;
+    else if (this.is("id") && NATIVE_LANGUAGES.hasOwnProperty(this.peek().v) && (this.is("id", undefined, 1) || this.is("str", undefined, 1))) lang = this.next().v;
     if (lang) {
       let path;
       if (this.is("str")) path = this.strPlain(this.next());
@@ -2577,7 +2579,7 @@ class Interp {
     return en;
   }
   doImport(st, scope) {
-    if (st.native) throw new FwThrow(new FwError("NativeError", `native imports (import ${st.native === "cxx" ? "c++" : st.native}) are not available in flywheel.js; install Flywheel to compile ${st.native === "cxx" ? "C++" : st.native === "c" ? "C" : st.native === "rust" ? "Rust" : "Zig"} code`));
+    if (st.native) throw new FwThrow(new FwError("NativeError", `native imports (import ${st.native === "cxx" ? "c++" : st.native}) are not available in flywheel.js; install Flywheel to ${st.native === "js" ? "build programs with JavaScript modules (flywheel --web)" : st.native === "java" ? "use Java classes (flywheel --jar)" : `compile ${NATIVE_LANGUAGES[st.native]} code`}`));
     const relative = /^[.@]/.test(st.path) && !st.file;
     const file = this.findModuleFile(st);
     if (file) {
@@ -5325,13 +5327,13 @@ const ERROR_DOCS = [
   "duplicate-import\nduplicate import '*'\nwildcard import collision for '*'\nwildcard imports both define '*'",
   "module-member\nmodule '*' has no exported name '*'\nmodule '*' has no member '*'\nmodule * has no member '*'*\nflywheel has no function '*' *\nffi has no function '*' *\nexported name '*' is not a component\nhtml has no operation *\ntype 'module:*' has no field '*'",
   "public-import\n`public import` re-exports a whole module: write `public import *.*`\nwrite `public import *.*` to re-export a module's names\nnative module '*' cannot be re-exported\nnative imports cannot be re-exported*",
-  "native-import\n* source for '*' not found (searched *\nnative imports cannot be wildcards\nnative imports cannot be wildcards*\nnative wildcard imports are supported only for html and svg\nlibrary modules cannot import files\nlibrary modules cannot import native sources\n* is not in the compiled module\n* source for '*' not found",
+  "native-import\n* source for '*' not found (searched *\nnative imports cannot be wildcards\nnative imports cannot be wildcards*\nnative wildcard imports are supported only for html and svg\nlibrary modules cannot import files\nlibrary modules cannot import native sources\n* is not in the compiled module\nno importable functions in *\n* holds a main program (*\nJavaScript module '*' not found (imported by *\nJavaScript modules import each other in a circle at *\nimport js needs --web*\n--web would overwrite *\n* source for '*' not found",
   "native-failure\nnative function failed",
-  "native-build\ncannot compile * source *\nimporting * needs *on PATH\n* needs `pkg-config` on PATH*\n* needs the `*` *\nunknown directive `flywheel: *\nunknown platform `flywheel(*\n--web needs Emscripten*\n*: --web supports native imports written in C and *\nimport java needs a JDK*\ncannot run javap: *\ncannot load native module *\nnative '*' imports need a C* compiler: *\ncannot compile *",
+  "native-build\ncannot compile * source *\nimporting * needs *on PATH\n* needs `pkg-config` on PATH*\n* needs the `*` *\nunknown directive `flywheel: *\nunknown platform `flywheel(*\n--web needs Emscripten*\n*: --web supports native imports written in C, *\nimporting * needs Linux or macOS*\ncannot run gnustep-config *\ncannot run go: *\ncannot tell the version of go from *\nimport java needs a JDK*\ncannot run javap: *\ncannot load native module *\nnative '*' imports need a C* compiler: *\ncannot compile *",
   "download-failed\ncannot fetch *\ncannot read *://*\n*:// URLs are message streams, not files; *\nunsupported URL scheme '*' *\ndownloading * needs *on PATH",
   "java-import\nimport java * needs --jar (flywheel --jar FILE)\nimport java needs --jar (flywheel --jar FILE)\n'*' is not a Java class name\nJava class '*' not found\nJava class '*' not found in the JDK or on the classpath *\nJava class '*' is abstract\nJava class '*' has no public *\n*' has no public method '*'\n*' has no public static method '*'\nthis value is not a Java object\nthis program does not run in a JVM\nmore than one * fits (*); there is:*\nno * fits (*); there is:*",
   "jar-settings\n'*' cannot be a jar id *\nunknown jar setting '*' *\nclasspath entry * does not exist",
-  "jar-native-only\n* needs native code in the jar; use --jar --native (flywheel -jn FILE)",
+  "jar-native-only\n* needs native code in the jar; use --jar --native (flywheel -jn FILE)\nimport go does not work with --jar*",
   "unknown-unit\nunknown unit '*' after *\nunknown unit '*' after *; *\nunknown unit '*' after *, which declares it\n*' after *; declare units with unitns and unit*\nunit namespace '*' has no unit '*'",
   "unit-namespace\nunknown unit namespace '*'; *\nunknown unit namespace '*' in *; *\nunit namespace '*' has no units; add one, such as unit *.base = 1",
   "ambiguous-unit\nunit '*' is ambiguous: * and * both have it; write *.*\nunit '*' is ambiguous: * and * both have it\nunit namespace '*' is ambiguous: modules * both declare it; *\nunit namespace '*' is ambiguous: modules * and * both declare it; *",
@@ -5506,7 +5508,7 @@ class Session {
   exec(source) { return this.I.run(source, "repl", true); }
 }
 
-const api = { run, parse, bareCalls, Session, Interp, FwElement, FwFunc, Bound, Native, CompileError, formatDiagnostic, compileReport, excerptParts, version: VERSION_NUMBER + " (beta-19) flywheel.js" };
+const api = { run, parse, bareCalls, Session, Interp, FwElement, FwFunc, Bound, Native, CompileError, formatDiagnostic, compileReport, excerptParts, version: VERSION_NUMBER + " (beta-20) flywheel.js" };
 root.Flywheel = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : typeof globalThis !== "undefined" ? globalThis : this);

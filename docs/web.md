@@ -45,7 +45,7 @@ A page has one thread, and nothing may block it. Flywheel uses Asyncify to turn 
 | `spawn f()`, `thread.spawn` | Runs `f` to completion at once. The task's `join` returns its result or re-raises its error |
 | `thread.channel` | Sending to a full bounded channel, or `receive` on an empty open one, raises `RuntimeError`, because no other thread could ever make progress. `try_receive` and unbounded channels work |
 | `os.run`, `os.process`, pipelines, `os.start` | Raise `ProcessError` (no processes) |
-| `web.get`, `web.post`, `web.fetch` | Raise `HttpError` (the client needs sockets; a `fetch`-based client is future work) |
+| `web.get`, `web.post`, `web.fetch` | Raise `HttpError` (the client needs sockets; call `fetch` through [JavaScript](#javascript)) |
 | `net` sockets and listeners | Raise `NetworkError` |
 | `web.serve`, `--desktop` windows | Unavailable |
 | `input()` | Asks with the browser's prompt dialog; Cancel ends the input. Under node it reads standard input |
@@ -55,7 +55,7 @@ Everything else is the same program: numbers, strings, collections, classes, err
 
 ## Native imports
 
-`import c` and `import cxx` modules are compiled with `emcc` for `--web`. Rust and Zig modules aren't supported there yet. Their `flywheel:` comments apply as follows:
+`import js` modules join the program's script (see [JavaScript](#javascript)), and `import c` and `import cxx` modules are compiled with `emcc`. The other languages aren't supported for `--web` yet. The `flywheel:` comments of C and C++ modules apply as follows:
 
 - A comment without a platform applies to `--web` builds too.
 - `// flywheel(web): ...` applies only to `--web` builds.
@@ -64,6 +64,63 @@ Everything else is the same program: numbers, strings, collections, classes, err
 `flywheel: pkg` names become Emscripten ports where one exists: `sdl3`, `sdl2`, `freetype2`, `zlib`, `libpng`, `libjpeg`, `harfbuzz`, `ogg`, `vorbis`, `bzip2` and `glfw3`. Emscripten downloads and builds a port the first time a program uses it. For any other package, give its flags with `// flywheel(web): cflags ...` and `// flywheel(web): ldflags ...`. C code can test `__EMSCRIPTEN__` or `FLYWHEEL_WEB`.
 
 OpenGL becomes WebGL 2 (OpenGL ES 3.0). A native module that blocks in a loop of its own should wait for the next frame with `emscripten_sleep` or an `EM_ASYNC_JS` function, as Aperture does.
+
+## JavaScript
+
+`import js name` calls the functions a JavaScript module exports, which can use everything the browser offers:
+
+```js
+// page.js
+import { format } from "./vendor/dates.js";
+
+/** @param {string} text */
+export function title(text) { document.title = text; }
+
+/** @param {number} time @returns {string} */
+export function day(time) { return format(new Date(time)); }
+
+/**
+ * @param {string} url
+ * @returns {Promise<string>}
+ */
+export async function get(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+```
+
+```flywheel norun
+import js page
+
+page.title("Reports")
+try
+    print page.get("report.txt")      # waits for the promise
+catch NativeError e
+    print "no report:", e.message     # HTTP 404
+end
+```
+
+The file is an ES module, `name.js` or `name.mjs`. Build with `flywheel --web app.fw`; a program that imports JavaScript is a compile error without `--web`, though `--check` accepts it.
+
+**Types.** A function is exposed when the types of all its parameters are known, from the JSDoc comment right before it (`@param {type} name`, `@returns {type}`), or from a `name.d.ts` beside `name.js` (`name.d.mts` beside `name.mjs`), which is read instead of the comments when there is one. `export function`, `export const f = (a) => ...`, and `export { f, g as h }` all count; default exports and functions exported from another module do not, unless the `.d.ts` declares them by name.
+
+| Flywheel | JavaScript |
+|---|---|
+| `double` | `number` |
+| `int` | `bigint`, for all 64 bits; in JSDoc also `int` or `integer`, a `number` that is whole and exact up to 2<sup>53</sup> |
+| `bool` | `boolean` |
+| `string` | `string` |
+| result only: nothing | `void`, `undefined`, or no `@returns` |
+| result only: the value it resolves to | `Promise<T>` of any of these |
+
+Functions with other types (objects, arrays, callbacks, unions such as `string \| null`) are not exposed. Keep objects on the JavaScript side, for example in a `Map` from numbers, and pass structured data as JSON text. Optional parameters must be passed.
+
+**Promises.** A call to a function that returns `Promise<T>`, or is `async`, waits for the promise and gives its value. The page stays responsive meanwhile, as with `time.sleep`; the Flywheel program itself does nothing else until the promise settles.
+
+**Errors.** An exception, a rejected promise, and a result that is not of the declared type become a `NativeError` with the message.
+
+**Loading.** The module is part of the program's own `.js` file, along with every module it imports by a relative path (`./x.js`), which must not import each other in a circle. Modules named by URL (`https://...`) are fetched by the browser when the page loads. Modules are loaded before the program starts; if one fails, calling its functions raises a `NativeError` that says why. `import.meta.url` is not the file's address, so give assets as paths relative to the page. As the build writes `app.js` for `app.fw`, it refuses to replace an imported `app.js`: give another name with `-o`.
 
 ## Aperture
 

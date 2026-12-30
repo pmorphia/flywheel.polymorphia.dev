@@ -3,7 +3,7 @@ type:NativeError
 -->
 # NativeError
 
-Imported C++, Rust, or Zig code reported a failure, with its own message. See [native imports](../modules.md#native-imports-c-c-rust-and-zig).
+Imported code of another language reported a failure, with its own message. See [native imports](../modules.md#native-imports).
 
 For example:
 

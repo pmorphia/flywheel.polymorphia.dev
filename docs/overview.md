@@ -143,7 +143,7 @@ var same = desktop.window("my-window")
 
 ## Native code
 
-`import c name`, `import cxx name` (or `import++ name`), `import rust name`, and `import zig name` compile a C, C++, Rust, or Zig source file and call its functions directly; C++ exceptions and Rust panics become catchable `NativeError`s. See [native imports](docs/modules.md#native-imports-c-c-rust-and-zig).
+`import c name`, `import cxx name` (or `import++ name`), and likewise `objc`, `rust`, `zig`, `swift`, `fortran`, and `go` compile a source file of that language and call its functions directly; C++ exceptions, Rust and Go panics, and Swift errors become catchable `NativeError`s. In [`--web`](docs/web.md#javascript) builds, `import js name` calls the functions of a JavaScript module and waits for its promises. See [native imports](docs/modules.md#native-imports).
 
 ```flywheel
 import rust fast          # fast.rs: pub fn fib(n: u64) -> u64 { ... }

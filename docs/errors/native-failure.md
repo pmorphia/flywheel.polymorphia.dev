@@ -7,7 +7,7 @@ native function failed
 native function failed
 ```
 
-A C++ exception, a Rust panic, or a Zig error left the imported function. Flywheel turns it into a `NativeError`, with the message when it had one.
+A C++ or Objective-C exception, a Rust or Go panic, a Zig, Swift, or Go error, or a JavaScript exception or rejected promise left the imported function. Flywheel turns it into a `NativeError`, with the message when it had one.
 
 For example:
 
