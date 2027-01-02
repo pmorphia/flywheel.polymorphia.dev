@@ -29,6 +29,9 @@
           "include": "#unit-types"
         },
         {
+          "include": "#extend"
+        },
+        {
           "include": "#imports"
         },
         {
@@ -185,6 +188,9 @@
         },
         {
           "include": "#declarations"
+        },
+        {
+          "include": "#extend"
         },
         {
           "include": "#imports"
@@ -460,6 +466,21 @@
         }
       ]
     },
+    "extend": {
+      "comment": "`extend module.path.Class` (a soft keyword) brings the members of a class into the file.",
+      "match": "^\\s*(extend)[ \\t]+(?=[.@]|[A-Za-z_][A-Za-z0-9_]*\\.)([.@]*)((?:[A-Za-z_][A-Za-z0-9_]*\\.)*)([A-Za-z_][A-Za-z0-9_]*)(?=[ \\t]*(?:#|;|$))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.import.flywheel"
+        },
+        "3": {
+          "name": "entity.name.namespace.flywheel"
+        },
+        "4": {
+          "name": "entity.name.type.class.flywheel"
+        }
+      }
+    },
     "imports": {
       "name": "meta.import.flywheel",
       "begin": "\\b(import)(?:(\\+\\+)|\\s+(c|cxx|objc|rust|zig|swift|fortran|go|js|java)\\b(?=\\s+(?!as\\b)[A-Za-z_\"]))?",
@@ -634,6 +655,10 @@
         {
           "match": "\\b(?:this|super|attr)\\b",
           "name": "variable.language.flywheel"
+        },
+        {
+          "match": "(?<![\\w.])self\\b(?!\\s*=(?![=>]))",
+          "name": "variable.language.self.flywheel"
         }
       ]
     },

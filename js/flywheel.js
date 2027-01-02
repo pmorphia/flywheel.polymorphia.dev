@@ -17,7 +17,7 @@
 "use strict";
 // This interpreter's version, and the Flywheel version whose semantics it follows
 // (the __version__ and __flywheel__ built-in names).
-const VERSION_NUMBER = "2.20", LANGUAGE_VERSION = "2.42";
+const VERSION_NUMBER = "2.21", LANGUAGE_VERSION = "2.43";
 // Languages of native imports, which flywheel.js reads but cannot run.
 const NATIVE_LANGUAGES = { c: "C", cxx: "C++", objc: "Objective-C", rust: "Rust", zig: "Zig", swift: "Swift", fortran: "Fortran", go: "Go", js: "JavaScript", java: "Java" };
 
@@ -682,6 +682,7 @@ class Parser {
   // `else` or a `catch`
   block(enders, takesElse = false, takesCatch = false) {
     const out = [], elses = this.elseOpen, catches = this.catchOpen, top = enders.includes("eof");
+    let header = top, extensions = 0;    // where `extend` may appear: before anything but imports
     this.elseOpen = takesElse; this.catchOpen = takesCatch;
     try {
       for (;;) {
@@ -690,13 +691,41 @@ class Parser {
         if (tk.t === "eof" && !top) throw this.err(`expected '${enders.includes("}") ? "}" : "end"}', got end of file`);
         if (tk.t === "eof" || (this.op("}") && !top)) return out;
         if (tk.t === "kw" && enders.includes(tk.v)) return out;
+        if (header && this.extendAhead()) { out.push(...this.extendStmt(extensions++)); continue; }
         out.push(this.statement());
+        if (out[out.length - 1] && out[out.length - 1].k !== "Import") header = false;
         // static field initializers and decorator applications follow their declaration
         if (this.pending && this.pending.length) { out.push(...this.pending); this.pending = []; }
       }
     } finally { this.elseOpen = elses; this.catchOpen = catches; }
   }
   skipLines() { while (this.is("nl") || this.op(";")) this.next(); }
+  // `extend module.path.Class`. `extend` is a soft keyword: anywhere else, and in a file that
+  // declares the name, it is a name.
+  extendAhead() {
+    if (!this.soft("extend") || !this.sameLine(0, 1) || !this.peek(1).sp) return false;
+    const declares = /^(function|var|const)$/;
+    if (this.toks.some((t, i) => declares.test(t.v) && this.toks[i + 1] && this.toks[i + 1].v === "extend")) return false;
+    let n = 1;
+    while (this.op(".", n) || this.op("..", n) || this.op("@", n)) n++;
+    if (!this.is("id", undefined, n)) return false;
+    let dotted = n > 1;
+    for (n++; this.op(".", n) && this.is("id", undefined, n + 1); n += 2) dotted = true;
+    return dotted && (this.is("nl", undefined, n) || this.is("eof", undefined, n) || this.op(";", n));
+  }
+  extendStmt(index) {
+    const tk = this.next(), line = this.line(tk);
+    let prefix = "";
+    while (this.op(".") || this.op("..") || this.op("@")) prefix += this.next().v;
+    const parts = [this.name()];
+    while (this.accept("op", ".")) parts.push(this.name());
+    if (parts.length < 2) throw this.err("extend needs a module and a class, such as `extend entity.Entity`", tk);
+    const last = this.toks[this.p - 1];
+    this.endStmt();
+    const className = parts.pop(), alias = `extend$${index}`;
+    return [{ k: "Import", path: prefix + parts.join("."), wildcard: false, alias, line },
+            { k: "Extend", alias, className, line, s0: tk.s, e0: last.e, $S: this.S }];
+  }
   // Moves past line ends to the `do`, `run`, or `{` that starts a body, when one follows.
   toBody() {
     const save = this.p;
@@ -1251,14 +1280,31 @@ class Parser {
         statics.push({ name: fname, type, def, mods, isConst, line: this.line(ftk) });
         continue;
       }
-      const type = this.type(), fname = this.name();
+      // `var name = literal` takes the literal's type
+      const inferred = this.kw("var") && this.is("id", undefined, 1) && this.op("=", 2);
+      if (inferred) this.next();
+      let type = inferred ? null : this.type();
+      const fname = this.name();
       let def = null;
       if (this.accept("op", "=")) def = this.expr();
+      if (inferred) {
+        const literal = this.literalType(def);
+        if (!literal) throw this.err(`a var field takes its type from a literal value; write the type of '${fname}' instead`, ftk);
+        type = { name: literal, args: [] };
+      }
       this.endStmt();
       fields.push({ name: fname, type, def, mods, line: this.line(ftk) });
     }
     this.closeBody(braces); this.endStmt();
     return { k: "Class", name, tparams, bases, ifaces, fields, methods, statics, staticMethods, line: this.line(ctk) };
+  }
+  literalType(e) {
+    if (!e) return null;
+    if (e.k === "Unary" && (e.op === "-" || e.op === "+")) return this.literalType(e.e);
+    if (e.k === "Str") return "string";
+    if (e.k !== "Lit") return null;
+    if (e.v instanceof FwChar) return "char";
+    return { bigint: "int", number: "double", boolean: "bool", string: "string" }[typeof e.v] || null;
   }
   ifaceDecl() {
     this.next();
@@ -1919,6 +1965,8 @@ class FwChar { constructor(cp) { this.cp = cp; } toString() { return String.from
 class Tuple { constructor(items) { this.items = items; } }
 // `bool enabled/disabled = true`: the scope entry of `disabled`, which reads `not enabled`
 class NegAlias { constructor(target) { this.target = target; } }
+// A name brought in by `extend`: a member of the extended class's object, or a static of the class.
+class Forward { constructor(owner, name) { this.owner = owner; this.name = name; } }
 class Instance { constructor(cls) { this.cls = cls; this.f = new Map(); } }
 class EnumVal { constructor(en, member, fields) { this.en = en; this.member = member; this.fields = fields; } }
 class ResultVal { constructor(ok, v) { this.ok = ok; this.v = v; } }
@@ -2475,6 +2523,9 @@ class Interp {
 
   /* ---------------- declarations */
   hoist(stmts, scope) {
+    // `extend` must not take a name the file declares itself, wherever it declares it
+    if (stmts.some(st => st.k === "Extend"))
+      scope.declared = new Set(stmts.flatMap(st => st.k === "Destructure" ? st.names : [st.name, st.k === "Var" ? st.alias : null]).filter(Boolean));
     for (const st of stmts) {
       switch (st.k) {
         case "Func": scope.def(st.name, new FwFunc(st.name, st.params, st.body, scope)); break;
@@ -2494,6 +2545,37 @@ class Interp {
     // check each class's layout and method order up front, as the compiler does
     for (const st of stmts) if (st.k === "Class") { const c = scope.get(st.name); mro(c); this.allFields(c); }
   }
+  // The public fields, methods, and static members of an extended class and its bases become
+  // names of the extending file.
+  extend(st, scope) {
+    const mod = scope.get(st.alias);
+    if (!(mod instanceof Module)) fail("TypeError", "extend needs a class of a Flywheel module");
+    const cls = mod.members.get(st.className);
+    if (!(cls instanceof FwClass) || cls.isInterface || cls.isStruct || (cls.decl && cls.decl.tparams && cls.decl.tparams.length))
+      fail("TypeError", `extend needs a class, and '${st.className}' is not a class that can be constructed without type arguments`);
+    const object = this.construct(cls, []);
+    this.line = st.line;
+    this.at = st;
+    const added = new Set();
+    const open = mods => !(mods && (mods.has("private") || mods.has("protected")));
+    const bind = (name, owner) => {
+      if (added.has(name)) return;       // overridden in a subclass
+      added.add(name);
+      if (scope.vars.has(name) || (scope.declared && scope.declared.has(name))) fail("TypeError", `extend ${st.className} collides with '${name}', which this file already has`);
+      scope.def(name, new Forward(owner, name));
+      (scope.extended = scope.extended || new Set()).add(name);
+    };
+    for (const c of mro(cls)) {
+      const d = c.decl;
+      if (!d) continue;
+      for (const f of d.fields) if (open(f.mods)) bind(f.name, object);
+      for (const m of d.methods) if (open(m.mods) && !/^(init$|\$|operator\b)/.test(m.name)) bind(m.name, object);
+      for (const f of (d.statics || []).concat(d.staticMethods || [])) if (open(f.mods)) bind(f.name, c);
+    }
+  }
+  forwarded(v) { return v instanceof Forward ? this.member(v.owner, v.name) : v; }
+  // `self` is `this` inside a method, unless something is named `self`.
+  isSelf(e, scope) { return e.k === "Ident" && e.name === "self" && !scope.lookup("self") && !!(scope.frame && scope.frame.self); }
   typeRef(name, scope) {
     const v = name.split(".").reduce((acc, part, i) => i === 0 ? (scope.lookup(part) ? scope.get(part) : this.preludeName(part)) : acc && this.member(acc, part), null);
     return v;
@@ -2713,6 +2795,7 @@ class Interp {
       for (const st of prog) if (st.k !== "Component") this.execStmt(st, scope);
     } finally { this.currentFile = saved; this.line = savedLine; }
     const hidden = new Set(prog.filter(st => st.private).map(st => st.name));
+    for (const n of scope.extended || []) hidden.add(n);
     const mod = new Module(name, new LiveMembers(scope.vars, hidden));
     this.fileModules.set(file, mod);
     return mod;
@@ -2757,6 +2840,7 @@ class Interp {
         }
         return;
       }
+      case "Extend": this.extend(st, scope); return;
       case "Nop": case "Func": case "Interface": case "Enum": case "Component": case "Import":
       case "UnitNs": case "UnitDecl": case "UnitConv": return;
       case "Expr": this.evalExprStmt(st.e, scope); return;
@@ -3053,7 +3137,7 @@ class Interp {
       if (!s || s.plain || (s.consts && s.consts.has(n))) return false;
       if (s === this.global && this.fnIndex.funcs.has(n)) return false;
       const v = s.vars.get(n);
-      return !(v instanceof Module || v instanceof FwClass || v instanceof FwEnum || v instanceof Native);
+      return !(v instanceof Forward || v instanceof Module || v instanceof FwClass || v instanceof FwEnum || v instanceof Native);
     };
     const varList = (s, n) => {
       s.w = s.w || new Map();
@@ -3154,6 +3238,12 @@ class Interp {
       case "Ident": {
         const s = scope.lookup(t.name);
         if (!s) fail("RuntimeError", `unknown variable '${t.name}'`);
+        const forward = s.vars.get(t.name);
+        if (forward instanceof Forward) {
+          this.setMember(forward.owner, forward.name, st.op === "=" ? compute() : compute(this.forwarded(forward)));
+          this.notifyField(forward.name);
+          return;
+        }
         if (s.computedNames && s.computedNames.has(t.name)) fail("TypeError", `cannot assign to computed value '${t.name}'; it follows its expression`);
         const old = s.vars.get(t.name);
         if (old instanceof NegAlias) {
@@ -3316,7 +3406,8 @@ class Interp {
       }
       case "Ident": {
         const s = scope.lookup(e.name);
-        if (s) { const v = s.vars.get(e.name); return v instanceof NegAlias ? !s.vars.get(v.target) : v; }
+        if (s) { const v = s.vars.get(e.name); return v instanceof NegAlias ? !this.forwarded(s.vars.get(v.target)) : this.forwarded(v); }
+        if (this.isSelf(e, scope)) return this.self(scope);
         if (this.builtins.has(e.name)) return this.builtins.get(e.name);
         const special = this.builtinName(e);
         if (special !== undefined) return special;
@@ -5508,7 +5599,7 @@ class Session {
   exec(source) { return this.I.run(source, "repl", true); }
 }
 
-const api = { run, parse, bareCalls, Session, Interp, FwElement, FwFunc, Bound, Native, CompileError, formatDiagnostic, compileReport, excerptParts, version: VERSION_NUMBER + " (beta-20) flywheel.js" };
+const api = { run, parse, bareCalls, Session, Interp, FwElement, FwFunc, Bound, Native, CompileError, formatDiagnostic, compileReport, excerptParts, version: VERSION_NUMBER + " (beta-21) flywheel.js" };
 root.Flywheel = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof self !== "undefined" ? self : typeof globalThis !== "undefined" ? globalThis : this);

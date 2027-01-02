@@ -296,6 +296,33 @@ Failures become catchable `NativeError`s: C++ exceptions (with their `what()` me
 
 Each module is compiled once and cached in Flywheel's cache directory (`$XDG_CACHE_HOME/flywheel` or `~/.cache/flywheel`, `%LOCALAPPDATA%\flywheel` on Windows) and recompiled when its source changes. `flywheel --build` links the native code into the executable; `flywheel --check` only reads the sources.
 
+## Extending a file from a class
+
+`extend module.Class` at the top of a file constructs one instance of the class and makes its public fields, methods, and static members, inherited ones included, names of the file:
+
+```flywheel
+# entity.fw
+class Entity
+    var living = true
+    function isLiving returns bool
+        return self.living
+    end
+end
+```
+
+```flywheel
+# main.fw
+extend entity.Entity
+print living          # true
+print isLiving()      # true
+living = false
+print isLiving()      # false
+```
+
+The path is a module as `import` reads it, followed by the class name (`extend game.actors.Player`, `extend .entity.Entity`). It comes before the file's own declarations and statements; comments, imports, and other `extend` lines may stand around it. The class is constructed without arguments, so its constructor parameters and fields need defaults. Private and protected members, the constructor, destructor, and operators stay in the class. A name that the file already has is a compile error; a local variable or parameter hides an extended name. `extend` is a soft keyword: everywhere else it is an ordinary name.
+
+Inside a method, `self` is the same as `this`, and a field may be declared as `var name = literal`, which takes the literal's type.
+
 ## Public and private declarations
 
 Top-level declarations are **public by default**. `public` makes this explicit, and `private` hides a name from other modules:
